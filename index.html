@@ -117,7 +117,7 @@ const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
 renderer.xr.enabled=true;renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x0d1717);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8fb3ad);
 const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.01,50);
 const rig=new THREE.Group();scene.add(rig);rig.add(camera);
 const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -129,7 +129,7 @@ const box=(w,h,d,m,x,y,z,p=scene)=>{const b=new THREE.Mesh(new THREE.BoxGeometry
 const cyl=(r1,r2,h,m,x,y,z,p=scene,s=20)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,s),m);c.position.set(x,y,z);p.add(c);return c};
 
 /* ================= operating room (layer 0) ================= */
-scene.add(new THREE.HemisphereLight(0xdff6f2,0x203030,0.8));
+scene.add(new THREE.HemisphereLight(0xeaf7f4,0x30403f,1.25));
 const dl=new THREE.DirectionalLight(0xffffff,0.6);dl.position.set(2,4,1);scene.add(dl);
 const spot=new THREE.SpotLight(0xfffbf0,8,6,0.45,0.6,1.6);spot.position.set(0,2.6,-0.1);spot.target.position.set(0,1,-0.1);scene.add(spot,spot.target);
 box(8,0.02,8,M(0x55706f,{roughness:.9}),0,-0.01,0);
@@ -142,7 +142,7 @@ box(0.6,0.16,1.9,drape,0,0.92,0.05);
 const belly=new THREE.Mesh(new THREE.SphereGeometry(1,32,16,0,Math.PI*2,0,Math.PI/2),drape);belly.scale.set(0.2,0.05,0.24);belly.position.set(-0.02,1.0,-0.08);scene.add(belly);
 const head=new THREE.Mesh(new THREE.SphereGeometry(0.11,20,16),M(0xc99b7d));head.position.set(0,0.98,-1.0);scene.add(head);
 box(0.55,0.5,0.03,drape,0,1.22,-0.72);
-for(const [x,z] of [[0.25,-0.2],[-0.3,0.35]]){cyl(0.01,0.01,0.9,steel,x,2.55,z);cyl(0.26,0.3,0.08,M(0xeef3f2,{emissive:0xfff7df,emissiveIntensity:.3}),x,2.08,z,scene,32)}
+for(const [x,z] of [[0.6,-0.9],[-0.7,0.9]]){cyl(0.01,0.01,0.5,steel,x,2.75,z);cyl(0.2,0.24,0.07,M(0xeef3f2,{emissive:0xfff7df,emissiveIntensity:.3}),x,2.48,z,scene,32)}
 box(0.6,1.3,0.5,M(0x5f6f78),-0.75,0.65,-1.35);
 box(0.9,0.04,0.5,steel,0.8,0.95,0.85);cyl(0.02,0.02,0.95,steel,0.8,0.47,0.85);
 function person(x,z,ry,col){const g=new THREE.Group();const sc=M(col,{roughness:.85});
@@ -150,7 +150,7 @@ function person(x,z,ry,col){const g=new THREE.Group();const sc=M(col,{roughness:
  const hd=new THREE.Mesh(new THREE.SphereGeometry(0.11,16,12),M(0xc69c80));hd.position.y=1.62;g.add(hd);
  const cap=new THREE.Mesh(new THREE.SphereGeometry(0.115,16,8,0,Math.PI*2,0,Math.PI/2),M(0x3a8fb7));cap.position.y=1.64;g.add(cap);
  box(0.13,0.07,0.04,M(0x9fd3e6),0,1.57,0.1,g);g.position.set(x,0,z);g.rotation.y=ry;scene.add(g)}
-person(-0.62,-0.05,Math.PI/2,0x3d8b6e);   /* 1st assistant, patient's right: holds fundus */
+person(-0.62,0.8,Math.PI/2,0x3d8b6e);   /* 1st assistant, patient's right: holds fundus */
 person(0.45,0.5,-Math.PI/2,0x3d8b6e);     /* camera assistant, patient's left, caudal */
 person(-0.55,-1.6,0.4,0x3d6e8b);          /* anesthesiologist */
 person(0.85,1.3,-Math.PI*0.8,0x3d8b6e);   /* scrub nurse */
@@ -195,7 +195,7 @@ const fatM=W(0xe2bb52,{roughness:.55,clearcoat:.6});
 for(const [x,y,z,sx,sy,sz,sd] of [[-0.06,0.905,0.02,0.07,0.03,0.05,1],[0.02,0.905,0.03,0.07,0.03,0.05,2],[-0.13,0.915,-0.02,0.04,0.035,0.06,3],[0.07,0.91,-0.02,0.05,0.03,0.05,4]]){
  const f=new THREE.Mesh(lumpy(new THREE.SphereGeometry(1,32,20),0.12,3,sd*5),fatM);f.scale.set(sx,sy,sz);f.position.set(x,y,z);add(f)}
 function tube(pts,r,col,mat){const c=new THREE.CatmullRomCurve3(pts);const m=new THREE.Mesh(new THREE.TubeGeometry(c,48,r,12),mat||W(col));add(m);return{c,m,r}}
-const duo=tube([v3(0.03,0.912,-0.03),v3(-0.01,0.908,-0.05),v3(-0.045,0.91,-0.06),v3(-0.07,0.913,-0.09)],0.014,0xc99383);
+const duo=tube([v3(0.07,0.9,0.0),v3(0.02,0.905,-0.035),v3(-0.02,0.903,-0.055),v3(-0.055,0.905,-0.07),v3(-0.085,0.915,-0.11),v3(-0.09,0.93,-0.16)],0.017,0xb88a7e);
 /* gallbladder */
 let N0=v3(-0.045,0.951,-0.118),N=N0.clone(),F=v3(-0.088,0.976,-0.045);
 const GL=0.09,rG=t=>{const b=0.0042+0.0135*Math.pow(Math.sin(Math.min(1,t*1.18)*Math.PI/2),1.4)+0.0028*Math.exp(-(((t-0.2)/0.07)**2));return t>0.82?b*Math.sqrt(Math.max(0.0001,1-((t-0.82)/0.18)**2)):b};
@@ -243,7 +243,7 @@ bag.visible=bagRing.visible=false;
 const danger=[];
 function addDanger(key,tb,n=24){for(let i=0;i<=n;i++)danger.push({key,p:tb.c.getPoint(i/n),r:tb.r+0.0035})}
 addDanger('cbd',chd);addDanger('cbd',cbd);addDanger('art',ha);addDanger('art',rha);addDanger('pv',pv);addDanger('duo',duo,30);
-const nearDanger=p=>{for(const d of danger)if(p.distanceTo(d.p)<d.r)return d.key;return null};
+const nearDanger=(p,m=0)=>{for(const d of danger)if(p.distanceTo(d.p)<d.r-m)return d.key;return null};
 const nearCurve=(c,p,r)=>{for(let i=0;i<=30;i++)if(c.getPoint(i/30).distanceTo(p)<r)return true;return false};
 
 /* ================= laparoscope ================= */
@@ -259,11 +259,11 @@ function placeScope(){sc.pitch=THREE.MathUtils.clamp(sc.pitch,-1.45,-0.15);sc.de
 placeScope();
 /* tower monitor in the room */
 const rt=new THREE.WebGLRenderTarget(1024,640);
-const mon=new THREE.Group();scene.add(mon);mon.position.set(-0.72,1.62,-0.5);
-box(0.95,0.6,0.05,M(0x15191b),0,0,-0.03,mon);
-const scr=new THREE.Mesh(new THREE.PlaneGeometry(0.9,0.5625),new THREE.MeshBasicMaterial({map:rt.texture,toneMapped:false}));mon.add(scr);
+const mon=new THREE.Group();scene.add(mon);mon.position.set(-0.78,1.62,-0.3);
+box(1.3,0.78,0.05,M(0x15191b),0,0,-0.03,mon);
+const scr=new THREE.Mesh(new THREE.PlaneGeometry(1.24,0.775),new THREE.MeshBasicMaterial({map:rt.texture,toneMapped:false}));mon.add(scr);
 cyl(0.025,0.025,1.3,steel,0,-0.95,-0.05,mon);
-mon.lookAt(0.42,1.62,-0.05);
+mon.lookAt(0.44,1.6,-0.06);
 
 /* ================= instruments ================= */
 const metal=M(0xcfd4d8,{metalness:.85,roughness:.25}),shaftM=M(0x24282c,{metalness:.5,roughness:.4});
@@ -335,11 +335,11 @@ function interact(h,tip,pressed,down,up,dt){
  if(!tip)return;const now=performance.now();const s=STEPS[cur];
  if(!s){if(down&&h.xr)reset();return}
  if(!s.tg)return;
- let hit=null;for(const t of s.tg){if(!t.done&&t.p.distanceTo(tip)<t.r+0.003){hit=t;break}}
+ let hit=null;for(const t of s.tg){if(!t.done&&t.p.distanceTo(tip)<t.r+0.006){hit=t;break}}
  const dz=hit&&h.tool===s.tool?null:nearDanger(tip);
  if(dz&&now-h.lastTick>250){h.buzz(0.35,40);h.lastTick=now;if(now-lastWarn>1500){lastWarn=now;setMsg(T().touch(T().dang[dz]),'#ffb547')}}
  const energy=h.tool==='hook'||h.tool==='scissors'||h.tool==='clip';
- if(energy&&dz&&(down||(h.tool==='hook'&&pressed&&now-h.lastCrit>1000))){h.lastCrit=now;h.buzz(1,400);pen(25,true,T().inj(T().dang[dz]));flash();return}
+ const dzHit=dz&&nearDanger(tip,0.003);if(energy&&dzHit&&(down||(h.tool==='hook'&&pressed&&now-h.lastCrit>1000))){h.lastCrit=now;h.buzz(1,400);pen(25,true,T().inj(T().dang[dzHit]));flash();return}
  if(s.grab){
   if(down&&h.tool!=='grasper'){setMsg(T().wrong(T().tools.grasper),'#ffb547');return}
   if(down){const {n,d}=gbAxis();const l=d.length();const t=THREE.MathUtils.clamp(tip.clone().sub(n).dot(d)/(l*l),0,1);
@@ -383,7 +383,7 @@ function placeRig(xr){if(xr){rig.position.set(0.44,0,-0.06);rig.rotation.set(0,M
 const hc=document.createElement('canvas');hc.width=1024;hc.height=560;const hx=hc.getContext('2d');
 const htex=new THREE.CanvasTexture(hc);htex.colorSpace=THREE.SRGBColorSpace;
 const hp=new THREE.Mesh(new THREE.PlaneGeometry(0.56,0.31),new THREE.MeshBasicMaterial({map:htex,transparent:true,toneMapped:false}));
-hp.position.set(-0.55,1.58,0.28);hp.lookAt(0.44,1.6,-0.06);scene.add(hp);hp.visible=false;
+hp.position.set(-0.55,1.62,-1.0);hp.lookAt(0.44,1.6,-0.06);scene.add(hp);hp.visible=false;
 function wrap(t,x,y,w,lh){let l='';for(const wd of t.split(' ')){const tt=l?l+' '+wd:wd;if(hx.measureText(tt).width>w){hx.fillText(l,x,y);y+=lh;l=wd}else l=tt}hx.fillText(l,x,y);return y+lh}
 function drawHud(){hx.clearRect(0,0,1024,560);hx.fillStyle='rgba(8,22,22,0.92)';hx.beginPath();hx.roundRect(0,0,1024,560,28);hx.fill();
  const st=T().steps[cur];hx.fillStyle='#8ff0e6';hx.font='bold 40px sans-serif';
