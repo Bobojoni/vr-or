@@ -1,0 +1,143 @@
+{
+ "file": "lapchole_rigged.glb",
+ "coordinate_system": "glTF Y-up, metres; Blender source: +X patient-left, +Y cranial, +Z anterior (supine)",
+ "armature": "GB_Rig",
+ "bones": {
+  "GB_Root": {
+   "deform": false,
+   "role": "static pivot at body/Hartmann junction (centreline t=0.55); parent of both chains"
+  },
+  "GB_Body": {
+   "parent": "GB_Root",
+   "role": "fundus retraction hinge",
+   "channel": "rotation about world +X (transverse)",
+   "demo_value_deg": -36,
+   "recommended_limit_deg": [
+    -55,
+    10
+   ]
+  },
+  "GB_Fundus": {
+   "parent": "GB_Body",
+   "role": "fundus tip fine control",
+   "demo_value_deg": 8,
+   "recommended_limit_deg": [
+    -20,
+    20
+   ]
+  },
+  "GB_Hartmann": {
+   "parent": "GB_Root",
+   "role": "grasper target for infundibulum traction (bones are disconnected: translation allowed)",
+   "demo_translation_m_world": [
+    -0.022,
+    -0.016,
+    -0.004
+   ],
+   "demo_rotation_deg_about_world_Z": -20,
+   "recommended_limit_translation_m": 0.03,
+   "recommended_limit_rotation_deg": 35
+  },
+  "GB_Neck": {
+   "parent": "GB_Hartmann",
+   "role": "follows Hartmann; drives cystic duct/artery near the GB end"
+  },
+  "Hepatic_Anchor": {
+   "deform": true,
+   "role": "static anchor at cystic duct-CHD junction; holds far ends of cystic duct and cystic artery. Do not move."
+  }
+ },
+ "skinned_meshes": {
+  "Gallbladder": "automatic (heat) weights over GB_Body/Fundus/Hartmann/Neck, Laplacian-smoothed 15 iterations, normalised",
+  "Duct_Cystic": "GB weights copied from nearest GB vertex x falloff f=(dist from CBD junction / duct length)^1.5; remainder Hepatic_Anchor",
+  "Artery_Cystic": "same scheme, anchored at its RHA origin",
+  "Artery_Cystic_Superficial": "fully follows nearest GB vertex weights",
+  "Artery_Cystic_Deep": "fully follows nearest GB vertex weights"
+ },
+ "morph_targets": {
+  "Liver.Retract_Edge": {
+   "range": [
+    0,
+    1
+   ],
+   "default": 0,
+   "effect": "anterior-inferior edge of right lobe/GB bed hinged up 40 deg about the GB hinge axis; drive together with GB_Body rotation (weight = |GB_Body angle| / 36)"
+  },
+  "Liver.Press_Local": {
+   "range": [
+    0,
+    1
+   ],
+   "default": 0,
+   "effect": "8 mm Gaussian indentation (r~18 mm) on the anterior right-lobe surface, instrument press feedback"
+  },
+  "Gallbladder.Distended": {
+   "range": [
+    0,
+    1
+   ],
+   "default": 0,
+   "effect": "+3.5 mm along normals, fundus/body most (hydrops / acute cholecystitis)"
+  },
+  "Gallbladder.Collapsed": {
+   "range": [
+    0,
+    1
+   ],
+   "default": 0,
+   "effect": "shrinks to 62% radius around centreline with mucosal wrinkles (after decompression/aspiration)"
+  }
+ },
+ "animations": {
+  "Fundus_Retraction": {
+   "frames": "1-75 @30fps",
+   "content": "GB_Body/GB_Fundus rotation + Liver.Retract_Edge 0->1"
+  },
+  "Hartmann_Lateral_Traction": {
+   "frames": "1-70 @30fps",
+   "content": "starts retracted; GB_Hartmann translates lateral+caudal and rotates, opening Calot's triangle"
+  }
+ },
+ "validation": {
+  "fundus_rest": [
+   -0.05590000003576279,
+   -0.07180000096559525,
+   -0.0015999999595806003
+  ],
+  "fundus_retracted": [
+   -0.05590000003576279,
+   -0.053700000047683716,
+   0.015799999237060547
+  ],
+  "neck_rest": [
+   -0.023499999195337296,
+   -0.00139999995008111,
+   -0.052299998700618744
+  ],
+  "neck_traction": [
+   -0.03539999946951866,
+   -0.022600000724196434,
+   -0.056299999356269836
+  ],
+  "penetration_pct_maxmm": {
+   "rest": [
+    0.1,
+    2.0
+   ],
+   "retracted": [
+    0.0,
+    1.7
+   ],
+   "traction": [
+    1.1,
+    3.7
+   ]
+  },
+  "angles": {
+   "liver": 40.0,
+   "body": 36.0,
+   "fundus": -8.0
+  }
+ },
+ "coupling_rule": "Keep Liver.Retract_Edge weight = GB_Body angle / 36 deg. Measured GB-liver penetration: rest 0.1% verts >2 mm; retracted 0%; retracted+traction 1.1% (max 3.7 mm, at the neck/fossa margin)."
+}

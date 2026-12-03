@@ -1,0 +1,461 @@
+{
+  "units": "metres",
+  "axes": "glTF: instrument shaft points along -Z (distal tip), +Y up; hinge axis = local X",
+  "instruments": {
+    "grasper_atraumatic_5mm": {
+      "file": "grasper_atraumatic_5mm.glb",
+      "root": "grasper_atraumatic_5mm",
+      "description": "5 mm atraumatic fenestrated grasper (fundus/Hartmann pouch traction)",
+      "nodes": {
+        "handle": "Grasper_Handle",
+        "trigger": "Grasper_Trigger",
+        "knob_shaft": "Grasper_Knob_Shaft",
+        "jaw_upper": "Grasper_Jaw_Upper",
+        "jaw_lower": "Grasper_Jaw_Lower"
+      },
+      "triangles": 2556,
+      "articulation": {
+        "animation": "jaw_open_close",
+        "frames": "1 closed, 16-32 open, 48 closed @24fps",
+        "trigger": {
+          "node": "Grasper_Trigger",
+          "pivot_local": [
+            0,
+            0,
+            0
+          ],
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "open_angle_deg": 14
+        },
+        "shaft_rotation": {
+          "node": "Grasper_Knob_Shaft",
+          "axis_gltf": [
+            0,
+            0,
+            -1
+          ],
+          "range_deg": [
+            -180,
+            180
+          ]
+        },
+        "jaw_upper": {
+          "node": "Grasper_Jaw_Upper",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": 30
+        },
+        "jaw_lower": {
+          "node": "Grasper_Jaw_Lower",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": -30
+        },
+        "tip_distance_from_root_m": 0.375
+      },
+      "shaft_diameter_mm": 5,
+      "working_length_mm": 340.0,
+      "monopolar": false,
+      "bytes": 74472
+    },
+    "maryland_dissector_5mm": {
+      "file": "maryland_dissector_5mm.glb",
+      "root": "maryland_dissector_5mm",
+      "description": "5 mm Maryland dissector, curved jaws, monopolar post (Calot triangle dissection)",
+      "nodes": {
+        "handle": "Maryland_Handle",
+        "trigger": "Maryland_Trigger",
+        "knob_shaft": "Maryland_Knob_Shaft",
+        "jaw_upper": "Maryland_Jaw_Upper",
+        "jaw_lower": "Maryland_Jaw_Lower"
+      },
+      "triangles": 2844,
+      "articulation": {
+        "animation": "jaw_open_close",
+        "frames": "1 closed, 16-32 open, 48 closed @24fps",
+        "trigger": {
+          "node": "Maryland_Trigger",
+          "pivot_local": [
+            0,
+            0,
+            0
+          ],
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "open_angle_deg": 14
+        },
+        "shaft_rotation": {
+          "node": "Maryland_Knob_Shaft",
+          "axis_gltf": [
+            0,
+            0,
+            -1
+          ],
+          "range_deg": [
+            -180,
+            180
+          ]
+        },
+        "jaw_upper": {
+          "node": "Maryland_Jaw_Upper",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": 28
+        },
+        "jaw_lower": {
+          "node": "Maryland_Jaw_Lower",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": -28
+        },
+        "tip_distance_from_root_m": 0.375
+      },
+      "shaft_diameter_mm": 5,
+      "working_length_mm": 340.0,
+      "monopolar": true,
+      "bytes": 80184
+    },
+    "scissors_metzenbaum_5mm": {
+      "file": "scissors_metzenbaum_5mm.glb",
+      "root": "scissors_metzenbaum_5mm",
+      "description": "5 mm curved Metzenbaum laparoscopic scissors, monopolar post",
+      "nodes": {
+        "handle": "Scissors_Handle",
+        "trigger": "Scissors_Trigger",
+        "knob_shaft": "Scissors_Knob_Shaft",
+        "jaw_upper": "Scissors_Jaw_Upper",
+        "jaw_lower": "Scissors_Jaw_Lower"
+      },
+      "triangles": 2244,
+      "articulation": {
+        "animation": "jaw_open_close",
+        "frames": "1 closed, 16-32 open, 48 closed @24fps",
+        "trigger": {
+          "node": "Scissors_Trigger",
+          "pivot_local": [
+            0,
+            0,
+            0
+          ],
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "open_angle_deg": 14
+        },
+        "shaft_rotation": {
+          "node": "Scissors_Knob_Shaft",
+          "axis_gltf": [
+            0,
+            0,
+            -1
+          ],
+          "range_deg": [
+            -180,
+            180
+          ]
+        },
+        "jaw_upper": {
+          "node": "Scissors_Jaw_Upper",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": 22
+        },
+        "jaw_lower": {
+          "node": "Scissors_Jaw_Lower",
+          "pivot": "node origin (hinge)",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "max_angle_deg": -22
+        },
+        "tip_distance_from_root_m": 0.375
+      },
+      "shaft_diameter_mm": 5,
+      "working_length_mm": 340.0,
+      "monopolar": true,
+      "bytes": 67488
+    },
+    "clip_applier_10mm": {
+      "file": "clip_applier_10mm.glb",
+      "root": "clip_applier_10mm",
+      "description": "10 mm clip applier with a titanium clip loaded in the jaws (clip halves ride on each jaw)",
+      "nodes": {
+        "handle": "ClipApplier_Handle",
+        "trigger": "ClipApplier_Trigger",
+        "knob_shaft": "ClipApplier_Knob_Shaft",
+        "jaw_upper": "ClipApplier_Jaw_Upper",
+        "jaw_lower": "ClipApplier_Jaw_Lower",
+        "clip_loaded": [
+          "ClipApplier_Clip_Loaded_Upper",
+          "ClipApplier_Clip_Loaded_Lower"
+        ]
+      },
+      "triangles": 2156,
+      "articulation": {
+        "animation": "jaw_open_close",
+        "frames": "1 open (rest), 16-32 closed (clip crushed), 48 open",
+        "trigger": {
+          "node": "ClipApplier_Trigger",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "squeeze_angle_deg": -14
+        },
+        "shaft_rotation": {
+          "node": "ClipApplier_Knob_Shaft",
+          "axis_gltf": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "jaw_upper": {
+          "node": "ClipApplier_Jaw_Upper",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "rest_open_deg": 11,
+          "closed_deg": 0
+        },
+        "jaw_lower": {
+          "node": "ClipApplier_Jaw_Lower",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "rest_open_deg": -11,
+          "closed_deg": 0
+        },
+        "note": "after the close, hide the Clip_Loaded_* nodes and spawn clips.glb:Clip_Closed at the jaw position"
+      },
+      "shaft_diameter_mm": 10,
+      "working_length_mm": 330,
+      "bytes": 65396
+    },
+    "lhook_monopolar_5mm": {
+      "file": "lhook_monopolar_5mm.glb",
+      "root": "lhook_monopolar_5mm",
+      "description": "5 mm monopolar L-hook electrode (insulated shaft, active stainless hook)",
+      "nodes": {
+        "handle": "LHook_Handle",
+        "knob_shaft": "LHook_Knob_Shaft",
+        "electrode": "LHook_Electrode"
+      },
+      "triangles": 2524,
+      "articulation": {
+        "shaft_rotation": {
+          "node": "LHook_Knob_Shaft",
+          "axis_gltf": [
+            0,
+            0,
+            -1
+          ]
+        },
+        "active_tip_local_gltf": [
+          0,
+          0.0045,
+          -0.0104
+        ],
+        "hook_direction_gltf": [
+          0,
+          1,
+          0
+        ]
+      },
+      "shaft_diameter_mm": 5,
+      "working_length_mm": 340.0,
+      "monopolar": true,
+      "bytes": 62688
+    },
+    "suction_irrigation_5mm": {
+      "file": "suction_irrigation_5mm.glb",
+      "root": "suction_irrigation_5mm",
+      "description": "5 mm suction-irrigation cannula with trumpet valves",
+      "nodes": {
+        "body": "Suction_Body",
+        "shaft": "Suction_Shaft",
+        "valve_suction": "Suction_Valve_Suction",
+        "valve_irrigation": "Suction_Valve_Irrigation"
+      },
+      "triangles": 1848,
+      "articulation": {
+        "valves": {
+          "press_axis_gltf": [
+            0,
+            -1,
+            0
+          ],
+          "travel_m": 0.005
+        }
+      },
+      "shaft_diameter_mm": 5,
+      "working_length_mm": 330,
+      "bytes": 52412
+    },
+    "laparoscope_10mm_30deg": {
+      "file": "laparoscope_10mm_30deg.glb",
+      "root": "laparoscope_10mm_30deg",
+      "description": "10 mm, 30° forward-oblique laparoscope with fibre-optic light post",
+      "nodes": {
+        "body": "Laparoscope_Body",
+        "lens_view": "Laparoscope_Lens_View"
+      },
+      "triangles": 1840,
+      "articulation": {
+        "camera": {
+          "node": "Laparoscope_Lens_View",
+          "view_angle_deg": 30,
+          "note": "attach a PerspectiveCamera (fov ~70-75°) to Laparoscope_Lens_View; its local -Z already points along the 30° oblique view; rotate the scope body about its shaft axis to look around",
+          "light_post_side": "+Y (glTF up); view tilts to the opposite side"
+        }
+      },
+      "shaft_diameter_mm": 10,
+      "working_length_mm": 330.0,
+      "bytes": 51952
+    },
+    "trocar_10mm": {
+      "file": "trocar_10mm.glb",
+      "root": "trocar_10mm",
+      "description": "Trocar10: valve housing with seal, insufflation stopcock, clear ribbed cannula, removable bladeless obturator",
+      "nodes": {
+        "housing": "Trocar10_Housing",
+        "cannula": "Trocar10_Cannula",
+        "stopcock_lever": "Trocar10_Stopcock_Lever",
+        "obturator": "Trocar10_Obturator"
+      },
+      "triangles": 4204,
+      "articulation": {
+        "stopcock_lever": {
+          "node": "Trocar10_Stopcock_Lever",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "open_deg": 0,
+          "closed_deg": 90
+        },
+        "obturator": {
+          "node": "Trocar10_Obturator",
+          "remove_axis_gltf": [
+            0,
+            0,
+            1
+          ],
+          "travel_m": 0.16
+        },
+        "cannula_length_m": 0.1,
+        "inner_diameter_mm": 10.6
+      },
+      "bytes": 92276
+    },
+    "trocar_5mm": {
+      "file": "trocar_5mm.glb",
+      "root": "trocar_5mm",
+      "description": "Trocar5: valve housing with seal, insufflation stopcock, clear ribbed cannula, removable bladeless obturator",
+      "nodes": {
+        "housing": "Trocar5_Housing",
+        "cannula": "Trocar5_Cannula",
+        "stopcock_lever": "Trocar5_Stopcock_Lever",
+        "obturator": "Trocar5_Obturator"
+      },
+      "triangles": 4204,
+      "articulation": {
+        "stopcock_lever": {
+          "node": "Trocar5_Stopcock_Lever",
+          "axis_gltf": [
+            1,
+            0,
+            0
+          ],
+          "open_deg": 0,
+          "closed_deg": 90
+        },
+        "obturator": {
+          "node": "Trocar5_Obturator",
+          "remove_axis_gltf": [
+            0,
+            0,
+            1
+          ],
+          "travel_m": 0.14500000000000002
+        },
+        "cannula_length_m": 0.085,
+        "inner_diameter_mm": 5.4
+      },
+      "bytes": 92284
+    },
+    "titanium_clips": {
+      "file": "titanium_clips.glb",
+      "root": "titanium_clips",
+      "description": "Medium-large titanium ligating clips: open (as loaded) and closed (applied)",
+      "nodes": {
+        "open": "Clip_Open",
+        "closed": "Clip_Closed"
+      },
+      "triangles": 392,
+      "clip_length_mm": 10,
+      "note": "origin = clip crown; legs extend along glTF -Z; place Clip_Closed across the duct/artery",
+      "bytes": 10436
+    },
+    "retrieval_bag_10mm": {
+      "file": "retrieval_bag_10mm.glb",
+      "root": "retrieval_bag_10mm",
+      "description": "10 mm specimen retrieval bag: introducer with plunger, spring ring, polyethylene pouch with drawstring",
+      "nodes": {
+        "introducer": "Bag_Introducer",
+        "ring": "Bag_Ring",
+        "pouch": "Bag_Pouch"
+      },
+      "triangles": 2300,
+      "note": "pouch material is double-sided alpha-blended film; hide ring+pouch until deployed",
+      "bytes": 49516
+    }
+  },
+  "combined": {
+    "file": "instruments_all.glb",
+    "layout": "roots spaced 5 cm along glTF X",
+    "animations": [
+      "grasper_atraumatic_5mm__jaw_open_close",
+      "maryland_dissector_5mm__jaw_open_close",
+      "scissors_metzenbaum_5mm__jaw_open_close",
+      "clip_applier_10mm__jaw_open_close"
+    ]
+  }
+}

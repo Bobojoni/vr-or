@@ -1,0 +1,383 @@
+{
+  "layer": "CalotDissection",
+  "units": "metres, glTF Y-up (Blender Z-up source)",
+  "cvs_note": "CVS is achieved when every chunk with hides containing Duct_Cystic or Artery_Cystic on BOTH sides is removed and the lower third of the GB is off the liver bed.",
+  "min_clearance_mm_to_ducts_arteries": 0.88,
+  "chunks": [
+    {
+      "name": "Peritoneum_NeckFold_01",
+      "type": "peritoneum",
+      "side": "neck",
+      "dissection_order": 1,
+      "phase": "anterior",
+      "hides": [
+        "Artery_Cystic_Deep",
+        "Gallbladder"
+      ],
+      "triangles": 7052,
+      "centroid": [
+        -0.0193,
+        -0.0061,
+        -0.0336
+      ],
+      "min_clearance_mm": 1.458,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_NeckFold_02",
+      "type": "peritoneum",
+      "side": "neck",
+      "dissection_order": 2,
+      "phase": "anterior",
+      "hides": [
+        "Artery_Cystic_Superficial",
+        "Gallbladder"
+      ],
+      "triangles": 4960,
+      "centroid": [
+        -0.0288,
+        -0.0146,
+        -0.0407
+      ],
+      "min_clearance_mm": 1.932,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Ant_01",
+      "type": "peritoneum",
+      "side": "anterior",
+      "dissection_order": 3,
+      "phase": "anterior",
+      "hides": [
+        "Duct_CommonHepatic",
+        "Artery_RightHepatic",
+        "Duct_RightHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 2992,
+      "centroid": [
+        -0.0086,
+        0.0071,
+        -0.0451
+      ],
+      "min_clearance_mm": 1.454,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Ant_02",
+      "type": "peritoneum",
+      "side": "anterior",
+      "dissection_order": 4,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic_Superficial",
+        "Duct_CommonHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 3920,
+      "centroid": [
+        -0.0252,
+        -0.0133,
+        -0.0509
+      ],
+      "min_clearance_mm": 1.619,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Ant_03",
+      "type": "peritoneum",
+      "side": "anterior",
+      "dissection_order": 5,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Duct_CommonHepatic",
+        "Duct_CommonBile"
+      ],
+      "triangles": 3780,
+      "centroid": [
+        -0.0117,
+        -0.031,
+        -0.0521
+      ],
+      "min_clearance_mm": 1.456,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_A01",
+      "type": "fat",
+      "side": "anterior",
+      "dissection_order": 6,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Duct_CommonHepatic",
+        "Artery_RightHepatic",
+        "Duct_RightHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 1451,
+      "centroid": [
+        -0.0094,
+        0.0084,
+        -0.0465
+      ],
+      "min_clearance_mm": 0.88,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_A02",
+      "type": "fat",
+      "side": "anterior",
+      "dissection_order": 7,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Artery_Cystic_Superficial",
+        "Artery_Cystic_Deep",
+        "Duct_CommonHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 814,
+      "centroid": [
+        -0.01,
+        -0.0053,
+        -0.0491
+      ],
+      "min_clearance_mm": 0.895,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_A03",
+      "type": "fat",
+      "side": "anterior",
+      "dissection_order": 8,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Artery_Cystic_Superficial",
+        "Artery_Cystic_Deep",
+        "Gallbladder"
+      ],
+      "triangles": 2130,
+      "centroid": [
+        -0.0257,
+        -0.0112,
+        -0.052
+      ],
+      "min_clearance_mm": 0.884,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_A04",
+      "type": "fat",
+      "side": "anterior",
+      "dissection_order": 9,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Artery_Cystic_Superficial",
+        "Artery_Cystic_Deep",
+        "Duct_CommonHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 1635,
+      "centroid": [
+        -0.0168,
+        -0.019,
+        -0.0527
+      ],
+      "min_clearance_mm": 0.896,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_A05",
+      "type": "fat",
+      "side": "anterior",
+      "dissection_order": 10,
+      "phase": "anterior",
+      "hides": [
+        "Duct_Cystic",
+        "Duct_CommonHepatic",
+        "Duct_CommonBile"
+      ],
+      "triangles": 1559,
+      "centroid": [
+        -0.0107,
+        -0.0332,
+        -0.0538
+      ],
+      "min_clearance_mm": 0.893,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Post_01",
+      "type": "peritoneum",
+      "side": "posterior",
+      "dissection_order": 11,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic",
+        "Duct_CommonHepatic",
+        "Artery_RightHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 3932,
+      "centroid": [
+        -0.0194,
+        -0.0086,
+        -0.0583
+      ],
+      "min_clearance_mm": 2.281,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Post_02",
+      "type": "peritoneum",
+      "side": "posterior",
+      "dissection_order": 12,
+      "phase": "posterior",
+      "hides": [
+        "Duct_CommonHepatic",
+        "Artery_RightHepatic",
+        "Duct_RightHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 4908,
+      "centroid": [
+        -0.0076,
+        0.0068,
+        -0.056
+      ],
+      "min_clearance_mm": 1.458,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Peritoneum_Post_03",
+      "type": "peritoneum",
+      "side": "posterior",
+      "dissection_order": 13,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic",
+        "Duct_CommonHepatic",
+        "Duct_CommonBile"
+      ],
+      "triangles": 5220,
+      "centroid": [
+        -0.0119,
+        -0.0266,
+        -0.0608
+      ],
+      "min_clearance_mm": 1.451,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_P01",
+      "type": "fat",
+      "side": "posterior",
+      "dissection_order": 14,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Artery_Cystic_Superficial",
+        "Artery_Cystic_Deep",
+        "Duct_CommonHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 1694,
+      "centroid": [
+        -0.0127,
+        -0.0031,
+        -0.0547
+      ],
+      "min_clearance_mm": 0.888,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_P02",
+      "type": "fat",
+      "side": "posterior",
+      "dissection_order": 15,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic",
+        "Artery_Cystic",
+        "Duct_CommonHepatic",
+        "Artery_RightHepatic",
+        "Duct_RightHepatic",
+        "Gallbladder"
+      ],
+      "triangles": 2785,
+      "centroid": [
+        -0.0101,
+        0.0081,
+        -0.0548
+      ],
+      "min_clearance_mm": 0.88,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_P03",
+      "type": "fat",
+      "side": "posterior",
+      "dissection_order": 16,
+      "phase": "posterior",
+      "hides": [
+        "Duct_CommonHepatic"
+      ],
+      "triangles": 1375,
+      "centroid": [
+        -0.0081,
+        -0.0166,
+        -0.0558
+      ],
+      "min_clearance_mm": 0.893,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_P04",
+      "type": "fat",
+      "side": "posterior",
+      "dissection_order": 17,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic"
+      ],
+      "triangles": 1628,
+      "centroid": [
+        -0.0213,
+        -0.021,
+        -0.0592
+      ],
+      "min_clearance_mm": 0.887,
+      "tube_vertices_inside": 0
+    },
+    {
+      "name": "Fat_Calot_P05",
+      "type": "fat",
+      "side": "posterior",
+      "dissection_order": 18,
+      "phase": "posterior",
+      "hides": [
+        "Duct_Cystic",
+        "Duct_CommonHepatic",
+        "Duct_CommonBile"
+      ],
+      "triangles": 2064,
+      "centroid": [
+        -0.011,
+        -0.0309,
+        -0.0595
+      ],
+      "min_clearance_mm": 0.888,
+      "tube_vertices_inside": 0
+    }
+  ]
+}

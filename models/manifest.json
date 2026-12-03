@@ -1,0 +1,36 @@
+{
+  "main": "lapchole_rigged.meshopt.glb",
+  "models": [
+    "portal_vein.meshopt.glb",
+    "calot_dissection_layer.meshopt.glb",
+    "context_organs.meshopt.glb",
+    "instruments_all.meshopt.glb"
+  ],
+  "json": [
+    "rig.json",
+    "instruments.json",
+    "calot_dissection_manifest.json",
+    "variants/variants.json",
+    "pathology/pathology.json"
+  ],
+  "variants": [
+    "variants/variant_01_low_cystic_insertion.meshopt.glb",
+    "variants/variant_02_parallel_cystic_duct.meshopt.glb",
+    "variants/variant_03_short_cystic_duct.meshopt.glb",
+    "variants/variant_04_cystic_to_right_hepatic.meshopt.glb",
+    "variants/variant_05_aberrant_right_posterior_duct.meshopt.glb",
+    "variants/variant_06_duct_of_luschka.meshopt.glb",
+    "variants/variant_07_double_cystic_artery.meshopt.glb",
+    "variants/variant_08a_cystic_artery_from_LHA.meshopt.glb",
+    "variants/variant_08b_cystic_artery_from_GDA.meshopt.glb",
+    "variants/variant_09_caterpillar_hump_RHA.meshopt.glb",
+    "variants/variant_10_replaced_RHA_from_SMA.meshopt.glb"
+  ],
+  "pathology": [
+    "pathology/P1_chronic_calculous_cholecystitis.meshopt.glb",
+    "pathology/P2_acute_cholecystitis.meshopt.glb",
+    "pathology/P3_gangrenous_cholecystitis.meshopt.glb",
+    "pathology/P4_scleroatrophic_cholecystitis.meshopt.glb",
+    "pathology/P5_hartmann_impacted_stone_mirizzi.meshopt.glb"
+  ]
+}
