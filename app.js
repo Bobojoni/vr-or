@@ -116,12 +116,25 @@ orbit.update();
 const metal = new THREE.MeshStandardMaterial({ color: 0xb8bec5, metalness: 0.9, roughness: 0.25 });
 const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.6 });
 const TRAY = new THREE.Vector3(-0.62, TABLE_TOP + 0.05, ANATOMY_Z + 0.1);
+let tableTop = null, tableLeg = null; const legBoards = [];
+const FIELD_TABLE_TOP = 0.70;          // table lowered for laparoscopy: the abdomen ends up at elbow height
+// Operative field (models/operative_field.glb, built in Blender): patient body, drapes, trocars.
+// Anatomy-local metres; the pelvis end of the torso is at local z = FIELD.pelvisZ.
+const FIELD = { root: null, body: null, lid: [], all: [], backY: -0.21, pelvisZ: 0.55, headZ: -0.82, hipX: 0.125, woundZ: 0.443, legAngle: 32 * Math.PI / 180, legLen: 0.95 };
+const FIELD_PELVIS_WORLD_Z = -0.22;   // surgeon stands between the legs, just caudal to this
+const fieldOn = () => !!FIELD.root && !state.big;
 { // operating room
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshStandardMaterial({ color: 0x3b4a55, roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   const drape = new THREE.MeshStandardMaterial({ color: 0x2f6d8a, roughness: 0.95 });
   const top = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.04, 1.9), drape); top.position.set(0, TABLE_TOP - 0.02, ANATOMY_Z - 0.2); scene.add(top);
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, TABLE_TOP - 0.04, 20), metal); leg.position.set(0, (TABLE_TOP - 0.04) / 2, ANATOMY_Z - 0.2); scene.add(leg);
+  tableTop = top;
+  // leg boards for the French position (shown with the operative field)
+  for (const side of [-1, 1]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.9), drape);
+    b.visible = false; scene.add(b); legBoards.push({ mesh: b, side });
+  }
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, TABLE_TOP - 0.04, 20), metal); leg.position.set(0, (TABLE_TOP - 0.04) / 2, ANATOMY_Z - 0.2); scene.add(leg); tableLeg = leg;
   const tray = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.5), metal); tray.position.copy(TRAY); scene.add(tray);
   const trayLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, TRAY.y, 12), metal); trayLeg.position.set(TRAY.x, TRAY.y / 2, TRAY.z); scene.add(trayLeg);
 }
@@ -189,7 +202,9 @@ async function loadAll() {
   for (const name of M.models || []) {
     try {
       const g = await loadGLB(name);
-      if (/^instruments_all/.test(name)) addInstruments(g); else anatomy.add(g.scene);
+      if (/^instruments_all/.test(name)) addInstruments(g);
+      else if (/^operative_field/.test(name)) setupField(g.scene);
+      else anatomy.add(g.scene);
     } catch (e) { console.warn('Не удалось загрузить', name, e); }
   }
   if (!instruments.length) makeProceduralInstruments();
@@ -429,14 +444,68 @@ function rebuildIndex() {
   });
   for (const s of structures.values()) { s.local = new Float32Array(s.pts); delete s.pts; }
 }
+function setupField(root) {
+  FIELD.root = root; anatomy.add(root);
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    FIELD.all.push(o);
+    o.userData.field = true;
+    const n = o.name + ' ' + (o.parent?.name || '');
+    if (/Field_Lid/.test(n)) FIELD.lid.push(o);
+    // the cavity lining is seen from inside: render both sides of every field surface
+    for (const m of [].concat(o.material)) m.side = THREE.DoubleSide;
+  });
+  FIELD.body = root.getObjectByName('Field_Body');   // a group when the mesh has several materials
+  if (FIELD.body) { const bb = new THREE.Box3().setFromObject(FIELD.body); FIELD.backY = bb.min.y; FIELD.pelvisZ = bb.max.z; }
+}
+function updateField() {
+  const on = fieldOn();
+  for (const o of FIELD.all) o.visible = on && (!FIELD.lid.includes(o) || state.wall);
+  const k = anatomy.scale.x;
+  // table: from the head end to the pelvis when the patient is on it, the original slab otherwise
+  const top = on ? FIELD_TABLE_TOP : TABLE_TOP;
+  if (on) {
+    const zHead = anatomy.position.z + FIELD.headZ * k - 0.05, zPel = anatomy.position.z + FIELD.pelvisZ * k;
+    tableTop.scale.z = (zPel - zHead) / 1.9; tableTop.position.z = (zPel + zHead) / 2;
+  } else { tableTop.scale.z = 1; tableTop.position.z = ANATOMY_Z - 0.2; }
+  tableTop.position.y = top - 0.02;
+  tableLeg.scale.y = (top - 0.04) / (TABLE_TOP - 0.04); tableLeg.position.y = (top - 0.04) / 2; tableLeg.position.z = tableTop.position.z;
+  // umbilical-port fascia: on the skin just caudal to the opening when the patient is shown
+  const wg = surgery.wound.group;
+  if (!wg.userData.home) wg.userData.home = wg.position.clone();
+  wg.position.copy(wg.userData.home);
+  if (on && FIELD.body) {
+    anatomy.updateMatrixWorld(true);
+    const from = anatomy.localToWorld(new THREE.Vector3(0, 1, FIELD.woundZ));
+    const rc = new THREE.Raycaster(from, new THREE.Vector3(0, -1, 0));
+    const h = rc.intersectObject(FIELD.body, true)[0];
+    if (h) { const p = anatomy.worldToLocal(h.point.clone()); wg.position.set(0, p.y + 0.0025, FIELD.woundZ); }
+  }
+  for (const { mesh, side } of legBoards) {
+    mesh.visible = on; if (!on) continue;
+    const a = side * FIELD.legAngle, L = FIELD.legLen * 0.9;
+    const hx = anatomy.position.x + side * FIELD.hipX, hz = anatomy.position.z + (FIELD.pelvisZ - 0.05) * k;
+    mesh.position.set(hx + Math.sin(a) * L / 2, top - 0.02, hz + Math.cos(a) * L / 2);
+    mesh.rotation.y = a;
+  }
+}
 function placeAnatomy() {
   const k = state.big ? 3 : 1;
   anatomy.scale.setScalar(k);
   const c = anatomyBox.getCenter(new THREE.Vector3());
-  anatomy.position.set(-c.x * k, TABLE_TOP + 0.005 - anatomyBox.min.y * k, ANATOMY_Z - c.z * k);
+  if (fieldOn()) {   // patient lies on the table: back on the table top, pelvis end towards the surgeon
+    anatomy.position.set(-c.x * k, FIELD_TABLE_TOP - FIELD.backY * k, FIELD_PELVIS_WORLD_Z - FIELD.pelvisZ * k);
+  } else {
+    anatomy.position.set(-c.x * k, TABLE_TOP + 0.005 - anatomyBox.min.y * k, ANATOMY_Z - c.z * k);
+  }
   anatomy.updateMatrixWorld(true);
-  orbit.target.set(0, TABLE_TOP + (anatomyBox.max.y - anatomyBox.min.y) * k * 0.5, ANATOMY_Z);
+  const cw = anatomy.localToWorld(c.clone());
+  orbit.target.copy(cw);
+  // desktop eye: surgeon's view from between the legs, looking up the abdomen
+  camera.position.set(cw.x + 0.05, cw.y + 0.42 * k, cw.z + 0.55 * k);
   orbit.update();
+  lamp.target.position.copy(cw); lamp.position.set(cw.x, 2.3, cw.z + 0.1);
+  updateField();
   if (rig.ok) applyRig();
 }
 
@@ -1015,6 +1084,7 @@ function toggleScopeView() { state.scopeView = !state.scopeView; orbit.enabled =
 function toggleWall() {
   state.wall = !state.wall;
   for (const [k, s] of structures) if (/^(AbdominalWall|GreaterOmentum)/.test(k)) s.meshes.forEach(m => (m.visible = state.wall));
+  updateField();
   const c = document.querySelector('#structList input[data-wall]'); if (c) c.checked = state.wall;
   renderUI();
 }

@@ -2,7 +2,7 @@
 The app only requests files listed here, so missing optional models never produce 404 errors."""
 import json, pathlib
 d = pathlib.Path(__file__).parent / "models"
-opt = ["portal_vein.meshopt.glb", "calot_dissection_layer.meshopt.glb", "context_organs.meshopt.glb", "instruments_all.meshopt.glb"]
+opt = ["portal_vein.meshopt.glb", "calot_dissection_layer.meshopt.glb", "context_organs.meshopt.glb", "operative_field.glb", "instruments_all.meshopt.glb"]
 js = ["rig.json", "instruments.json", "calot_dissection_manifest.json", "variants/variants.json", "pathology/pathology.json"]
 m = {
     "main": "lapchole_rigged.meshopt.glb",

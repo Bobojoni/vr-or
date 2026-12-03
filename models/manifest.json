@@ -4,6 +4,7 @@
     "portal_vein.meshopt.glb",
     "calot_dissection_layer.meshopt.glb",
     "context_organs.meshopt.glb",
+    "operative_field.glb",
     "instruments_all.meshopt.glb"
   ],
   "json": [
