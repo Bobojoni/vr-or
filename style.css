@@ -40,3 +40,7 @@ label.sel select { flex: 1; max-width: 205px; background: #252c36; color: #e8eae
 #scenarioInfo .danger { border-left-color: #e53e3e; }
 #scenarioInfo .safe { border-left-color: #38a169; }
 #scenarioInfo b { color: #cfd8e3; }
+
+/* endoscope optic: round field with a dark rim (laparoscope view on the desktop) */
+#scopeMask { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+  background: radial-gradient(ellipse 62vmin 62vmin at 50% 50%, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 72%, rgba(0,0,0,0.55) 88%, #000 100%); }

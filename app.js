@@ -101,7 +101,7 @@ scene.background = new THREE.Color(0x1a2029);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.3;
-scene.add(new THREE.HemisphereLight(0xdde6f0, 0x2a2622, 0.35));
+const hemi = new THREE.HemisphereLight(0xdde6f0, 0x2a2622, 0.35); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(0.5, 2.5, 0.6); scene.add(sun);
 const lamp = new THREE.SpotLight(0xfff6e8, 3.5, 0, Math.PI / 7, 0.5, 2); lamp.position.set(0, 2.3, ANATOMY_Z + 0.1);
 lamp.target.position.set(0, TABLE_TOP, ANATOMY_Z); scene.add(lamp, lamp.target);
@@ -123,6 +123,20 @@ const FIELD_TABLE_TOP = 0.70;          // table lowered for laparoscopy: the abd
 const FIELD = { root: null, body: null, lid: [], all: [], backY: -0.21, pelvisZ: 0.55, headZ: -0.82, hipX: 0.125, woundZ: 0.443, legAngle: 32 * Math.PI / 180, legLen: 0.95 };
 const FIELD_PELVIS_WORLD_Z = -0.22;   // surgeon stands between the legs, just caudal to this
 const fieldOn = () => !!FIELD.root && !state.big;
+// Laparoscopy: closed, insufflated abdomen; picture from the scope; instruments pivot in the trocars.
+// Trocar skin entries in anatomy-local metres (from the Blender scene, glTF axes).
+const LAP = {
+  entry: {
+    scope: new THREE.Vector3(0.0, 0.193, 0.245),     // umbilical 10 mm
+    right: new THREE.Vector3(0.03, 0.18, -0.105),    // epigastric 10 mm — surgeon's right hand
+    left: new THREE.Vector3(-0.13, 0.178, -0.03),    // right midclavicular 5 mm — surgeon's left hand
+    assist: new THREE.Vector3(-0.215, 0.156, 0.10),  // right anterior axillary 5 mm
+  },
+  target: new THREE.Vector3(-0.03, -0.02, 0.035),    // Calot's triangle
+  light: 0.05,                                        // scope light, candela
+  insScale: 1.45,                                     // instruments sized to the 1.4× anatomy
+};
+const lapOn = () => state.lap && fieldOn();
 { // operating room
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshStandardMaterial({ color: 0x3b4a55, roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
@@ -150,7 +164,7 @@ const meta = { manifest: {}, rig: null, instruments: null, calot: null, variants
 const scenario = { variant: -1, pathology: -1, variantGroup: null, pathologyGroup: null };
 const glbCache = new Map();
 const state = {
-  tool: 'select', xray: false, big: false, scopeView: false, wall: false,
+  tool: 'select', xray: false, big: false, scopeView: false, wall: false, lap: false,
   score: 100, start: performance.now(), log: [], identified: new Set(), cvsManual: [false, false, false], finished: false,
 };
 const STEPS = [
@@ -218,6 +232,7 @@ async function loadAll() {
   surgery.setFloor(anatomyBox.min.y + 0.004);
   placeAnatomy();
   buildUI();
+  if (FIELD.root) toggleLap();
   document.getElementById('loading').style.display = 'none';
   showMsg('Модель загружена. ПК: инструмент ведётся мышью, крючок жжёт, пока зажата кнопка; клавиши 1–6 — инструменты. VR: в правой руке выбранный инструмент (A/B — смена), в левой — зажим; курок — действие кончиком инструмента; X/Y — анатомия/патология.');
 }
@@ -456,6 +471,12 @@ function setupField(root) {
     for (const m of [].concat(o.material)) m.side = THREE.DoubleSide;
   });
   FIELD.body = root.getObjectByName('Field_Body');   // a group when the mesh has several materials
+  // patient positioning: reverse Trendelenburg + left tilt — bowel, omentum and stomach fall away from the hilum
+  const shift = { GreaterOmentum: [0.01, -0.03, 0.09], Colon_HepaticFlexure_Transverse: [0.015, -0.02, 0.045], Stomach: [0.02, -0.005, 0.015] };
+  for (const [n, d] of Object.entries(shift)) { const o = anatomy.getObjectByName(n); if (o) o.position.add(new THREE.Vector3(...d)); }
+  // the parietal peritoneum of the anterior wall is seen from inside the insufflated cavity
+  const aw = anatomy.getObjectByName('AbdominalWall');
+  aw?.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.side = THREE.DoubleSide; });
   if (FIELD.body) { const bb = new THREE.Box3().setFromObject(FIELD.body); FIELD.backY = bb.min.y; FIELD.pelvisZ = bb.max.z; }
 }
 function updateField() {
@@ -470,6 +491,12 @@ function updateField() {
   } else { tableTop.scale.z = 1; tableTop.position.z = ANATOMY_Z - 0.2; }
   tableTop.position.y = top - 0.02;
   tableLeg.scale.y = (top - 0.04) / (TABLE_TOP - 0.04); tableLeg.position.y = (top - 0.04) / 2; tableLeg.position.z = tableTop.position.z;
+  // laparoscopy: big monitor straight ahead, beyond the patient's head (surgeon between the legs)
+  if (!monitor.userData.home) monitor.userData.home = { p: monitor.position.clone(), r: monitor.rotation.y };
+  if (lapOn()) {
+    monitor.position.set(anatomy.position.x, 1.62, anatomy.position.z + FIELD.headZ * k - 0.45);
+    monitor.rotation.y = 0; monitor.scale.setScalar(1.75);
+  } else { monitor.position.copy(monitor.userData.home.p); monitor.rotation.y = monitor.userData.home.r; monitor.scale.setScalar(1); }
   // umbilical-port fascia: on the skin just caudal to the opening when the patient is shown
   const wg = surgery.wound.group;
   if (!wg.userData.home) wg.userData.home = wg.position.clone();
@@ -682,7 +709,12 @@ function makeScopeBody() {
 }
 const scopePose = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, roll: 0 };
 function resetScope() {
-  const port = new THREE.Vector3(-0.01, 0.06, 0.17), target = new THREE.Vector3(-0.02, -0.04, 0.02);
+  let port = new THREE.Vector3(-0.01, 0.06, 0.17), target = new THREE.Vector3(-0.02, -0.04, 0.02);
+  if (typeof state !== 'undefined' && lapOn()) {   // through the umbilical trocar, ~12 cm into the cavity
+    target = LAP.target.clone();
+    const d = target.clone().sub(LAP.entry.scope).normalize();
+    port = LAP.entry.scope.clone().addScaledVector(d, 0.15);
+  }
   const dir = target.clone().sub(port).normalize();
   scopePose.pos.copy(port); scopePose.yaw = Math.atan2(-dir.x, -dir.z);
   scopePose.pitch = Math.asin(dir.y) + 30 * DEG; scopePose.roll = 0;   // 30° optic looks down: net view axis = port→target
@@ -692,7 +724,6 @@ function updateScope() {
   scope.position.copy(scopePose.pos).multiplyScalar(k).add(anatomy.position);
   scope.rotation.set(0, 0, 0); scope.rotateY(scopePose.yaw); scope.rotateX(scopePose.pitch); scope.rotateZ(scopePose.roll);
   scope.scale.setScalar(k);
-  if (scopeLight) scopeLight.intensity = 0.015 * k * k;
 }
 function moveScope(adv, yaw, pitch, roll) {
   const fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(scopePose.pitch, scopePose.yaw, 0, 'YXZ'));
@@ -700,10 +731,25 @@ function moveScope(adv, yaw, pitch, roll) {
   scopePose.yaw += yaw; scopePose.pitch = THREE.MathUtils.clamp(scopePose.pitch + pitch, -1.4, 1.4); scopePose.roll += roll;
 }
 resetScope();
-const scopeRT = new THREE.WebGLRenderTarget(1024, 768, { colorSpace: THREE.SRGBColorSpace });
+const scopeRT = new THREE.WebGLRenderTarget(1280, 960, { colorSpace: THREE.SRGBColorSpace, samples: 4 });
+// endoscope look on the monitor: round optic field with a dark rim
+const scopeScreenMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: scopeRT.texture } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D map; varying vec2 vUv;
+    void main(){
+      vec2 p = (vUv - 0.5) * vec2(4.0/3.0, 1.0);
+      float r = length(p);
+      vec3 c = texture2D(map, vUv).rgb;
+      float edge = 1.0 - smoothstep(0.50, 0.56, r);
+      float vign = mix(1.0, 0.55, smoothstep(0.25, 0.55, r));
+      gl_FragColor = vec4(c * vign * edge, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
 const monitor = new THREE.Group();
 {
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), new THREE.MeshBasicMaterial({ map: scopeRT.texture, toneMapped: false }));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.6), scopeScreenMat);
   const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.64, 0.03), blackPlastic); bezel.position.z = -0.02;
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 12), metal); pole.position.y = -1.0;
   monitor.add(screen, bezel, pole); monitor.position.set(0.55, 1.55, ANATOMY_Z - 0.55); monitor.rotation.y = -0.45;
@@ -994,6 +1040,7 @@ function showMsg(t, cls = '') {
   vrMessage = t; drawHUD();
 }
 const labelEl = document.getElementById('label');
+const scopeMask = document.getElementById('scopeMask');
 let labelWorld = null, labelTimer = 0, vrLabel = 0;
 function showLabel(text, worldPoint) {
   labelEl.textContent = text; labelEl.style.display = 'block';
@@ -1009,6 +1056,7 @@ function buildUI() {
   document.getElementById('btnXray').onclick = toggleXray;
   document.getElementById('btnScale').onclick = toggleScale;
   document.getElementById('btnScope').onclick = toggleScopeView;
+  document.getElementById('btnLap').onclick = toggleLap;
   document.getElementById('btnWall').onclick = toggleWall;
   document.getElementById('btnReset').onclick = () => { resetProcedure(); reindex(); buildStructList(); renderUI(); showMsg('Процедура начата заново.'); };
   document.getElementById('criticalOk').onclick = () => document.getElementById('critical').classList.remove('show');
@@ -1041,6 +1089,7 @@ function renderUI() {
   document.getElementById('btnXray').classList.toggle('active', state.xray);
   document.getElementById('btnScale').classList.toggle('active', state.big);
   document.getElementById('btnScope').classList.toggle('active', state.scopeView);
+  document.getElementById('btnLap').classList.toggle('active', state.lap);
   document.getElementById('btnWall').classList.toggle('active', state.wall);
   document.getElementById('scopeHint').classList.toggle('show', state.scopeView);
   const sv = document.getElementById('selVariant'), sp = document.getElementById('selPathology');
@@ -1081,8 +1130,18 @@ function toggleXray() {
 }
 function toggleScale() { state.big = !state.big; placeAnatomy(); renderUI(); }
 function toggleScopeView() { state.scopeView = !state.scopeView; orbit.enabled = !state.scopeView; renderUI(); }
-function toggleWall() {
-  state.wall = !state.wall;
+function toggleWall() { setWall(!state.wall); }
+function toggleLap() {
+  state.lap = !state.lap;
+  state.scopeView = state.lap && !renderer.xr.isPresenting; orbit.enabled = !state.scopeView;
+  setWall(state.lap);
+  resetScope(); updateField(); equipVR();
+  showMsg(state.lap
+    ? 'Лапароскопия: живот раздут газом, смотрите на монитор. Инструменты входят через троакары — двигайте рукоятку, кончик внутри движется зеркально.'
+    : 'Открытый вид: передняя стенка снята, органы видны напрямую.');
+}
+function setWall(v) {
+  state.wall = v;
   for (const [k, s] of structures) if (/^(AbdominalWall|GreaterOmentum)/.test(k)) s.meshes.forEach(m => (m.visible = state.wall));
   updateField();
   const c = document.querySelector('#structList input[data-wall]'); if (c) c.checked = state.wall;
@@ -1188,7 +1247,7 @@ function deskTick(dt) {
   }
   if (mouseHook && hit) hookTick(hit, toLocal(hit.point), dt, null);
 }
-function toWorldPort(side) { return anatomy.localToWorld(DESK_PORTS[side].clone()); }
+function toWorldPort(side) { return anatomy.localToWorld((lapOn() ? LAP.entry[side] : DESK_PORTS[side]).clone()); }
 const keys = new Set();
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT') return;
@@ -1235,14 +1294,17 @@ function ctrlRay(h) {
 // Actions happen at the instrument tip (short ray along the jaws), not along a laser pointer.
 function holdIn(h, ins) {
   if (h.held === ins) return;
-  if (h.held) { const old = h.held; scene.attach(old); if (old.userData.home) { old.position.copy(old.userData.home); old.rotation.set(0, 0, 0); } if (old === leftGrasper) old.visible = false; }
+  if (h.held) { const old = h.held; scene.attach(old); old.scale.setScalar(1); if (old.userData.home) { old.position.copy(old.userData.home); old.rotation.set(0, 0, 0); } if (old === leftGrasper) old.visible = false; }
   h.held = ins;
   if (!ins) return;
   ins.visible = true;
+  if (lapOn()) { scene.attach(ins); ins.scale.setScalar(LAP.insScale); return; }   // posed every frame in vrTick
+  ins.scale.setScalar(1);
   h.grip.attach(ins); ins.position.set(0, 0, 0.02); ins.quaternion.identity(); ins.rotateX(-0.6);
 }
 function equipVR() {
   if (!renderer.xr.isPresenting) return;
+  for (const h of Object.values(hands)) { const ins = h.held; if (ins) { h.held = null; holdIn(h, ins); } }   // re-seat after a mode change
   if (hands.right) holdIn(hands.right, instruments.find(i => i.userData.tool === state.tool) || null);
   if (hands.left && leftGrasper) holdIn(hands.left, leftGrasper);
 }
@@ -1291,6 +1353,13 @@ function vrTick(dt) {
   if ((hands.right && !hands.right.held) || (hands.left && !hands.left.held && leftGrasper)) equipVR();
   for (const h of Object.values(hands)) {
     if (!h.held) continue;
+    if (lapOn()) {   // handle = controller; the shaft passes through the trocar (fulcrum: the tip moves opposite to the hand)
+      const handle = new THREE.Vector3().setFromMatrixPosition(h.grip.matrixWorld);
+      const port = toWorldPort(h.handedness === 'left' ? 'left' : 'right');
+      const fwd = port.clone().sub(handle).normalize();
+      h.held.position.copy(handle); h.held.lookAt(handle.clone().sub(fwd)); h.held.updateMatrixWorld(true);
+      h.inside = tipOf(h.held).distanceTo(handle) > handle.distanceTo(port);
+    }
     if (h.dragging) dragUpdate(tipOf(h.held));
     if (h.burning) { const { hit, tip } = tipHit(h.held); hookTick(hit, toLocal(hit ? hit.point : tip), dt, h.handedness); }
   }
@@ -1320,7 +1389,7 @@ function drawHUD() {
   TOOLS.forEach((t, i) => hudButton(20 + i * 165, 60, 157, 70, t.name.length > 9 ? t.name.slice(0, 8) + '.' : t.name, state.tool === t.id, () => setTool(t.id)));
   hudButton(20, 140, 240, 66, 'Рентген', state.xray, toggleXray);
   hudButton(270, 140, 240, 66, 'Масштаб ×3', state.big, toggleScale);
-  hudButton(520, 140, 240, 66, 'Лапароскоп', state.scopeView, toggleScopeView);
+  hudButton(520, 140, 240, 66, 'Лапароскопия', state.lap, toggleLap);
   hudButton(770, 140, 234, 66, 'Стенка', state.wall, toggleWall);
   const vName = scenario.variant >= 0 ? meta.variants[scenario.variant].id : 'Норма';
   const pName = scenario.pathology >= 0 ? meta.pathology[scenario.pathology].id : 'Норма';
@@ -1382,6 +1451,14 @@ function pollGamepads(dt) {
     else moveScope(0, -ax * 0.8 * dt, -ay * 0.6 * dt, 0);
   }
 }
+function scopeLighting(on) {
+  // inside the abdomen the only light is the one in the scope; the OR lamps do not reach it
+  const inside = on && state.wall;
+  hemi.visible = sun.visible = lamp.visible = !inside;
+  scene.environmentIntensity = inside ? 0.06 : 0.3;
+  scopeLight.intensity = (inside ? LAP.light : 0.015) * anatomy.scale.x * anatomy.scale.x;
+  scopeLight.angle = inside ? 62 * DEG : 50 * DEG;
+}
 function render() {
   const dt = Math.min(clock.getDelta(), 0.05);
   frame++;
@@ -1422,15 +1499,18 @@ function render() {
     const old = renderer.getRenderTarget();
     monitor.visible = false; hudPanel.visible = false;
     scopeCam.aspect = 4 / 3; scopeCam.updateProjectionMatrix();
+    scopeLighting(true);
     renderer.setRenderTarget(scopeRT); renderer.render(scene, scopeCam);
+    scopeLighting(false);
     renderer.setRenderTarget(old); renderer.xr.enabled = xrOn;
     hudPanel.visible = true;
   }
   monitor.visible = renderer.xr.isPresenting || !state.scopeView;
   if (!renderer.xr.isPresenting && state.scopeView) {
     scopeCam.aspect = innerWidth / innerHeight; scopeCam.updateProjectionMatrix();
-    renderer.render(scene, scopeCam);
+    scopeLighting(true); renderer.render(scene, scopeCam); scopeLighting(false);
   } else renderer.render(scene, camera);
+  scopeMask.style.display = (!renderer.xr.isPresenting && state.scopeView) ? 'block' : 'none';
   if (labelWorld && !renderer.xr.isPresenting) {
     const p = labelWorld.clone().project(state.scopeView ? scopeCam : camera);
     labelEl.style.left = ((p.x + 1) / 2 * innerWidth + 12) + 'px'; labelEl.style.top = ((1 - p.y) / 2 * innerHeight - 12) + 'px';
@@ -1441,7 +1521,7 @@ drawHUD();
 loadAll().catch(e => { console.error(e); document.getElementById('loading').textContent = 'Ошибка загрузки модели: ' + e.message; });
 
 // exposed for automated tests
-window.__trainer = { THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
+window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
   setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
   surgery, gbFree, hookTick, dragStart, dragUpdate, dragEnd, updateProgress, resetProcedure, reindex, instruments, raycaster,
   tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands };
