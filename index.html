@@ -8,9 +8,9 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js"
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh/build/index.module.js"
   }
 }
 </script>
@@ -33,10 +33,12 @@
       <button id="btnScale">Масштаб ×3</button>
       <button id="btnLap">Лапароскопия (газ, троакары)</button>
       <button id="btnScope">Вид в лапароскоп</button>
+      <button id="btnOptic">Оптика 30°</button>
       <button id="btnWall">Стенка и сальник</button>
+      <button id="btnMode" title="Экзамен: CVS только по действиям, без ручных отметок и просвечивания (или ?mode=exam в адресе)">Режим: обучение</button>
       <button id="btnReset">Сброс</button>
     </div>
-    <p class="hint" id="scopeHint">Лапароскоп: W/S — вперёд/назад, A/D — поворот, R/F — наклон, Q/E — вращение оптики.</p>
+    <p class="hint" id="scopeHint">Лапароскоп: W/S — вперёд/назад, A/D — поворот, R/F — наклон, Q/E — поворот световода (направление обзора 30° оптики), O — оптика 0°/30°.</p>
   </section>
 
   <section>

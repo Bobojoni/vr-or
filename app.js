@@ -10,6 +10,9 @@ import { Surgery, initAudio, setBuzz, beep } from './surgery.js';
 import { setupFlex, setupFlexStatic } from './flex.js';
 import { LiverSoft } from './liver_soft.js';
 import { PickAccel } from './pick_accel.js';
+import { tissueFor, setTissue, ensureTissue, cavityEnvironment } from './tissue.js';
+import { LensFX } from './lens.js';
+const lens = new LensFX();
 const accel = new PickAccel();   // BVH picking (organs, liver / gallbladder proxies)
 let frameDt = 0;                 // real frame time (≤0.1 s): coagulation progress must not depend on the frame rate
 let liverSoft = null;
@@ -109,7 +112,8 @@ document.body.appendChild(VRButton.createButton(renderer, { optionalFeatures: ['
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1a2029);
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture, cavityEnv = cavityEnvironment(renderer);
+scene.environment = roomEnv;
 scene.environmentIntensity = 0.3;
 const hemi = new THREE.HemisphereLight(0xdde6f0, 0x2a2622, 0.35); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 0.9); sun.position.set(0.5, 2.5, 0.6); scene.add(sun);
@@ -143,7 +147,7 @@ const LAP = {
     assist: new THREE.Vector3(-0.215, 0.156, 0.10),  // right anterior axillary 5 mm
   },
   target: new THREE.Vector3(-0.03, -0.02, 0.035),    // Calot's triangle
-  light: 0.05,                                        // scope light, candela
+  light: 0.11,                                        // scope light, candela
   insScale: 1.45,                                     // instruments sized to the 1.4× anatomy
 };
 const lapOn = () => state.lap && fieldOn();
@@ -174,7 +178,8 @@ const meta = { manifest: {}, warp: null, rig: null, instruments: null, calot: nu
 const scenario = { variant: -1, pathology: -1, variantGroup: null, pathologyGroup: null };
 const glbCache = new Map();
 const state = {
-  tool: 'select', xray: false, big: false, scopeView: false, wall: false, lap: false,
+  tool: 'select', xray: false, big: false, scopeView: false, wall: false, lap: false, optic: 30,
+  exam: /[?&]mode=exam\b/.test(location.search),   // exam: no manual CVS ticks, no X-ray of the liver
   score: 100, start: performance.now(), log: [], identified: new Set(), cvsManual: [false, false, false], finished: false,
 };
 const STEPS = [
@@ -263,7 +268,7 @@ async function loadAll() {
   for (const name of M.models || []) {
     try {
       const g = await loadGLB(name);
-      if (/^instruments_all/.test(name)) addInstruments(g);
+      if (/^instruments_(all|v7)/.test(name)) addInstruments(g);
       else if (/^operative_field/.test(name)) setupField(g.scene);
       else anatomy.add(g.scene);
     } catch (e) { console.warn('Не удалось загрузить', name, e); }
@@ -759,16 +764,20 @@ function animateJaw(tool) {
   if (ins?.userData.jaw) ins.userData.jaw.reset().play();
 }
 
-// ------------------------------------------------------------------ laparoscope (30°)
+// ------------------------------------------------------------------ laparoscope (0° / 30° optic)
+// scope (shaft: yaw/pitch, advance) → opticRoll (light-post rotation about the shaft, Q/E) → optic (0°/30° tilt).
+// The camera head is held level, so turning the light post swings the view direction but keeps the horizon.
 const scope = new THREE.Group(); scope.name = 'Laparoscope';
 const scopeCam = new THREE.PerspectiveCamera(70, 4 / 3, 0.002, 5);
-let scopeLight; const optic = new THREE.Group(); optic.rotation.x = -30 * DEG; optic.add(scopeCam);
+const opticRoll = new THREE.Group();
+let scopeLight; const optic = new THREE.Group(); optic.rotation.x = -30 * DEG; opticRoll.add(optic); scope.add(opticRoll);
+const _sf = new THREE.Vector3(), _su = new THREE.Vector3(), _sq = new THREE.Quaternion();
 {
   scopeLight = new THREE.SpotLight(0xfff4e6, 0.015, 0, 50 * DEG, 0.6, 2);
   scopeLight.position.set(0, 0.004, 0); scopeLight.target.position.set(0, 0, -1);
-  optic.add(scopeLight, scopeLight.target); scope.add(optic);
+  optic.add(scopeLight, scopeLight.target);
 }
-scene.add(scope);
+scene.add(scope, scopeCam);
 function makeScopeBody() {
   let body;
   if (scopeTemplate) {
@@ -789,13 +798,25 @@ function resetScope() {
   }
   const dir = target.clone().sub(port).normalize();
   scopePose.pos.copy(port); scopePose.yaw = Math.atan2(-dir.x, -dir.z);
-  scopePose.pitch = Math.asin(dir.y) + 30 * DEG; scopePose.roll = 0;   // 30° optic looks down: net view axis = port→target
+  scopePose.pitch = Math.asin(dir.y) + (state?.optic ?? 30) * DEG; scopePose.roll = 0;   // the angled optic looks down: net view axis = port→target
 }
 function updateScope() {
   const k = anatomy.scale.x;
   scope.position.copy(scopePose.pos).multiplyScalar(k).add(anatomy.position);
-  scope.rotation.set(0, 0, 0); scope.rotateY(scopePose.yaw); scope.rotateX(scopePose.pitch); scope.rotateZ(scopePose.roll);
+  scope.rotation.set(0, 0, 0); scope.rotateY(scopePose.yaw); scope.rotateX(scopePose.pitch);
   scope.scale.setScalar(k);
+  opticRoll.rotation.z = scopePose.roll; optic.rotation.x = -state.optic * DEG;
+  scope.updateMatrixWorld(true);
+  optic.getWorldPosition(scopeCam.position);
+  optic.getWorldQuaternion(_sq); _sf.set(0, 0, -1).applyQuaternion(_sq);
+  scope.getWorldQuaternion(_sq); _su.set(0, 1, 0).applyQuaternion(_sq);            // camera head stays level with the shaft
+  scopeCam.up.copy(_su); scopeCam.lookAt(_sf.add(scopeCam.position)); scopeCam.updateMatrixWorld(true);
+}
+function toggleOptic() {
+  const old = state.optic; state.optic = old === 30 ? 0 : 30;
+  scopePose.pitch += (state.optic - old) * DEG * Math.cos(scopePose.roll);   // keep looking at the same place
+  showMsg(`Оптика ${state.optic}°` + (state.optic ? ': Q/E поворачивают направление обзора вокруг оси лапароскопа' : ': прямой обзор'), 'ok');
+  renderUI();
 }
 function moveScope(adv, yaw, pitch, roll) {
   const fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(scopePose.pitch, scopePose.yaw, 0, 'YXZ'));
@@ -903,11 +924,12 @@ function doSelect(s, hit) {
     if (!state.liverHint) { state.liverHint = true; showMsg('Тупым инструментом можно приподнять или отодвинуть край печени — тяните, не отпуская.'); }
     return 'drag';
   }
-  if (/^(Duct_Cystic|Artery_Cystic)$/.test(s.name)) {
+  if (/^(Duct_Cystic|Artery_Cystic(_Deep|_Superficial|_Second)?)$/.test(s.name)) {
     const cv = cvsCriteria();
     if ((cv[0] && cv[1]) || !hasCalotLayer()) {
-      state.identified.add(s.name);
-      if (state.identified.size === 2) showMsg('Идентифицированы обе структуры, входящие в жёлчный пузырь.', 'good');
+      state.identified.add(s.name.replace(/_(Deep|Superficial)$/, ''));
+      const req = cvsRequired(), got = req.filter(n => state.identified.has(n)).length;
+      if (got === req.length) showMsg(req.length === 2 ? 'Идентифицированы обе структуры, входящие в жёлчный пузырь.' : `Идентифицированы все ${req.length} структуры, входящие в жёлчный пузырь (вариант: две пузырные артерии).`, 'good');
     } else showMsg('Сначала откройте переднее и заднее окна треугольника Кало — идентификация пока не засчитана.', 'warn');
   }
   updateProgress();
@@ -961,8 +983,8 @@ function doClip(s, hit) {
   if (!cvsAchieved()) penalty(15, 'Клипирование до достижения критического взгляда безопасности (CVS)!');
   placeClip(s, center, tangent, n);
   const isDuct = s.name.startsWith('Duct');
-  const total = countClips(isDuct ? /^Duct_Cystic$/ : /^Artery_Cystic$/);
-  if (total >= 3) stepDone[isDuct ? 'clipDuct' : 'clipArt'] = true;
+  if (isDuct) { if (countClips(/^Duct_Cystic$/) >= 3) stepDone.clipDuct = true; }
+  else stepDone.clipArt = arteriesRequired().every(n => countClips(new RegExp('^' + n + '$')) >= 3);
   showMsg(`Клипса на «${s.label}»: ${s.clips.length}.`, 'good');
   updateProgress();
 }
@@ -1024,7 +1046,7 @@ function doCut(s, hit) {
   else showMsg(`${s.label}: пересечение между клипсами.`, 'good');
   if (!cvsAchieved()) penalty(10, 'Пересечение до достижения CVS.');
   if (s.name === 'Duct_Cystic') stepDone.cutDuct = true;
-  if (s.name === 'Artery_Cystic') stepDone.cutArt = true;
+  if (/^Artery_Cystic(_Second)?$/.test(s.name)) stepDone.cutArt = arteriesRequired().every(n => structures.get(n)?.cut);
   updateProgress();
   if (cutsDone()) showMsg('Проток и артерия пересечены. Теперь отделите пузырь от ложа печени крючком.', 'good');
 }
@@ -1073,13 +1095,18 @@ function phaseStats() {
   }
   return st;
 }
+/** structures that enter the gallbladder in the current anatomy (CVS criterion 3); variant 07 has a second cystic artery */
+const present = (n) => { const s = structures.get(n); return !!s && s.meshes.some(m => !m.userData.excluded); };
+const arteriesRequired = () => ['Artery_Cystic', 'Artery_Cystic_Second'].filter(present);
+const cvsRequired = () => ['Duct_Cystic', ...arteriesRequired()];
+const manual = (i) => !state.exam && state.cvsManual[i];      // exam mode: no manual ticks
 function cvsCriteria() {
-  if (!hasCalotLayer()) return [state.cvsManual[0], state.cvsManual[1], state.identified.size === 2 || state.cvsManual[2]];
+  const req = cvsRequired(), c3 = req.every(n => state.identified.has(n)) || manual(2);
+  if (!hasCalotLayer()) return [manual(0), manual(1), c3];
   const st = phaseStats();
   const ok = (p) => p.tot === 0 || (p.keyRem === p.keyTot && p.rem / p.tot >= 0.8);
-  const c1 = ok(st.anterior) || state.cvsManual[0];
-  const c2 = (ok(st.posterior) && (stepDone.retract || !rig.ok)) || state.cvsManual[1];
-  const c3 = state.identified.size === 2 || state.cvsManual[2];
+  const c1 = ok(st.anterior) || manual(0);
+  const c2 = (ok(st.posterior) && (stepDone.retract || !rig.ok)) || manual(1);
   return [c1, c2, c3];
 }
 const cvsAchieved = () => cvsCriteria().every(Boolean);
@@ -1106,7 +1133,7 @@ function finish() {
   const t = Math.round((performance.now() - state.start) / 1000);
   const done = STEPS.filter(s => stepDone[s.id]).length;
   const el = document.getElementById('result');
-  el.innerHTML = `<h2 style="margin-top:0">Операция завершена</h2>
+  el.innerHTML = `<h2 style="margin-top:0">Операция завершена · ${state.exam ? 'экзамен' : 'обучение'}</h2>
     <p>Баллы: <b>${state.score}</b> / 100 · Время: <b>${Math.floor(t / 60)} мин ${t % 60} с</b> · Этапы: ${done}/${STEPS.length} · Кровопотеря: <b>${Math.round(surgery.bloodLoss)} мл</b></p>
     <p>${state.log.length ? 'Замечания:<br>' + state.log.map(x => '• ' + x).join('<br>') : 'Ошибок нет.'}</p>
     <button onclick="location.reload()">Начать заново</button>`;
@@ -1140,8 +1167,10 @@ function buildUI() {
   document.getElementById('btnXray').onclick = toggleXray;
   document.getElementById('btnScale').onclick = toggleScale;
   document.getElementById('btnScope').onclick = toggleScopeView;
+  document.getElementById('btnOptic').onclick = toggleOptic;
   document.getElementById('btnLap').onclick = toggleLap;
   document.getElementById('btnWall').onclick = toggleWall;
+  document.getElementById('btnMode').onclick = toggleExam;
   document.getElementById('btnReset').onclick = () => { resetProcedure(); reindex(); buildStructList(); renderUI(); showMsg('Процедура начата заново.'); };
   document.getElementById('criticalOk').onclick = () => document.getElementById('critical').classList.remove('show');
   const sv = document.getElementById('selVariant'), sp = document.getElementById('selPathology');
@@ -1169,10 +1198,12 @@ function buildStructList() {
   }
 }
 function renderUI() {
+  const bm = document.getElementById('btnMode'); if (bm) { bm.textContent = state.exam ? 'Режим: экзамен' : 'Режим: обучение'; bm.classList.toggle('active', state.exam); }
   document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('active', b.dataset.tool === state.tool));
   document.getElementById('btnXray').classList.toggle('active', state.xray);
   document.getElementById('btnScale').classList.toggle('active', state.big);
   document.getElementById('btnScope').classList.toggle('active', state.scopeView);
+  document.getElementById('btnOptic').textContent = `Оптика ${state.optic}°`;
   document.getElementById('btnLap').classList.toggle('active', state.lap);
   document.getElementById('btnWall').classList.toggle('active', state.wall);
   document.getElementById('scopeHint').classList.toggle('show', state.scopeView);
@@ -1185,11 +1216,13 @@ function renderUI() {
   const names = [
     'Треугольник Кало очищен от жира и фиброзной ткани (переднее окно)' + (st ? pct(st.anterior) : ' <small>(отметьте вручную)</small>'),
     'Нижняя треть ЖП отделена от ложа печени (заднее окно)' + (st ? pct(st.posterior) : ' <small>(отметьте вручную)</small>'),
-    `В ЖП входят две и только две структуры <small>(${state.identified.size}/2 — укажите указкой)</small>`];
+    (() => { const req = cvsRequired(), got = req.filter(n => state.identified.has(n)).length;
+      return (req.length === 2 ? 'В ЖП входят две и только две структуры' : `В ЖП входят только идентифицированные структуры (проток + ${req.length - 1} артерии)`) + ` <small>(${got}/${req.length} — укажите указкой)</small>`; })()];
   const cvs = document.getElementById('cvs'); cvs.innerHTML = '';
   names.forEach((n, i) => {
     const li = document.createElement('li'); li.className = cv[i] ? 'ok' : ''; li.innerHTML = n;
-    li.title = 'Щелчок — отметить вручную'; li.onclick = () => { state.cvsManual[i] = !state.cvsManual[i]; updateProgress(); };
+    if (state.exam) li.title = 'Экзамен: критерий засчитывается только по фактическим действиям';
+    else { li.title = 'Обучение: щелчок — отметить вручную'; li.onclick = () => { state.cvsManual[i] = !state.cvsManual[i]; updateProgress(); }; }
     cvs.appendChild(li);
   });
   const steps = document.getElementById('steps'); steps.innerHTML = '';
@@ -1205,7 +1238,15 @@ function setTool(t) {
   equipVR();
   renderUI();
 }
+function toggleExam() {
+  state.exam = !state.exam;
+  if (state.exam && state.xray) { state.exam = false; toggleXray(); state.exam = true; }
+  resetProcedure(); reindex(); buildStructList(); renderUI();
+  showMsg(state.exam ? 'Режим экзамена: критерии CVS засчитываются только по выполненным действиям, просвечивание отключено. Процедура начата заново.'
+                     : 'Режим обучения: критерии CVS можно отметить вручную, подсказки включены. Процедура начата заново.', state.exam ? 'warn' : '');
+}
 function toggleXray() {
+  if (state.exam && !state.xray) return showMsg('Экзамен: просвечивание печени недоступно.', 'warn');
   state.xray = !state.xray;
   for (const [k, s] of structures) if (/^Liver$/.test(k)) for (const m of s.meshes) {
     m.material.transparent = state.xray; m.material.opacity = state.xray ? 0.22 : 1; m.material.depthWrite = !state.xray; m.material.needsUpdate = true;
@@ -1408,6 +1449,7 @@ addEventListener('keydown', (e) => {
   if (n) setTool(n);
   if (e.code === 'KeyX') toggleXray();
   if (e.code === 'KeyL') toggleScopeView();
+  if (e.code === 'KeyO') toggleOptic();
   if (e.code === 'KeyB') toggleWall();
   if (e.code === 'KeyV') cycleScenario('variant');
   if (e.code === 'KeyP') cycleScenario('pathology');
@@ -1558,7 +1600,7 @@ function drawHUD() {
   const cv = cvsCriteria();
   const st = hasCalotLayer() ? phaseStats() : null;
   const pc = (p) => (p && p.tot ? ` (${Math.round(p.rem / p.tot * 100)}%)` : '');
-  const nm = ['Переднее окно Кало' + pc(st?.anterior), 'Заднее окно / нижняя треть ЖП' + pc(st?.posterior), `Две структуры (${state.identified.size}/2)`];
+  const rq = cvsRequired(), nm = ['Переднее окно Кало' + pc(st?.anterior), 'Заднее окно / нижняя треть ЖП' + pc(st?.posterior), `Структуры в ЖП (${rq.filter(n => state.identified.has(n)).length}/${rq.length})`];
   nm.forEach((n, i) => { c.fillStyle = cv[i] ? '#4cc38a' : '#e8eaed'; c.font = '30px sans-serif'; c.fillText((cv[i] ? '☑ ' : '☐ ') + n, 40, 372 + i * 40); });
   c.fillStyle = '#9aa4b1'; c.font = 'bold 30px sans-serif'; c.fillText(`Этапы · баллы: ${state.score} · кровопотеря: ${Math.round(surgery.bloodLoss)} мл`, 30, 515);
   STEPS.forEach((s, i) => { c.fillStyle = stepDone[s.id] ? '#4cc38a' : '#c8ced6'; c.font = '24px sans-serif'; c.fillText((stepDone[s.id] ? '✓ ' : (i + 1) + '. ') + s.label, 40, 550 + i * 30); });
@@ -1608,11 +1650,33 @@ function pollGamepads(dt) {
     else moveScope(0, -ax * 0.8 * dt, -ay * 0.6 * dt, 0);
   }
 }
+// ---- biological tissue shading (tissue.js): presets by structure, shader patch re-applied to cloned materials
+let tissueMeshes = [];
+function tissueTick() {
+  if (frame % 60 === 1) {
+    tissueMeshes = [];
+    scene.traverse(o => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+      const m = o.material;
+      if (!m.userData.tissueChecked) {
+        m.userData.tissueChecked = true;
+        const k = tissueFor(o.userData.struct || o.name);
+        if (k && !(m.transparent && m.opacity < 0.6)) setTissue(m, k);
+      }
+      if (m.userData.tissue) tissueMeshes.push(o);
+    });
+  }
+  for (const o of tissueMeshes) {
+    if (o.userData.tisScale === undefined) { const w = o.getWorldScale(new THREE.Vector3()), a = anatomy.getWorldScale(new THREE.Vector3()); o.userData.tisScale = (w.x + w.y + w.z) / (a.x + a.y + a.z); }
+    ensureTissue(o.material, o.userData.tisScale);
+  }
+}
 function scopeLighting(on) {
   // inside the abdomen the only light is the one in the scope; the OR lamps do not reach it
   const inside = on && state.wall;
   hemi.visible = sun.visible = lamp.visible = !inside;
-  scene.environmentIntensity = inside ? 0.06 : 0.3;
+  scene.environment = inside ? cavityEnv : roomEnv;
+  scene.environmentIntensity = inside ? 0.5 : 0.3;
   scopeLight.intensity = (inside ? LAP.light : 0.015) * anatomy.scale.x * anatomy.scale.x;
   scopeLight.angle = inside ? 62 * DEG : 50 * DEG;
 }
@@ -1641,6 +1705,7 @@ function render() {
   { const loose = flexTubes.length ? dissectPct() : 0; for (const f of flexTubes) f.update(dt, loose); }
   if (liverSoft) liverSoft.update(dt, liverTips());
   updateCutPlanes();
+  tissueTick();
   for (const s of structures.values()) for (const m of s.meshes) if (m.userData.fade > 0) {
     m.userData.fade -= dt * 3; m.material.transparent = true; m.material.opacity = Math.max(0, m.userData.fade);
     if (m.userData.fade <= 0) m.visible = false;
@@ -1668,9 +1733,11 @@ function render() {
   monitor.visible = renderer.xr.isPresenting || !state.scopeView;
   if (!renderer.xr.isPresenting && state.scopeView) {
     scopeCam.aspect = innerWidth / innerHeight; scopeCam.updateProjectionMatrix();
-    scopeLighting(true); renderer.render(scene, scopeCam); scopeLighting(false);
+    scopeLighting(true);
+    if (lens.enabled) lens.render(renderer, scene, scopeCam); else renderer.render(scene, scopeCam);
+    scopeLighting(false);
   } else renderer.render(scene, camera);
-  scopeMask.style.display = (!renderer.xr.isPresenting && state.scopeView) ? 'block' : 'none';
+  scopeMask.style.display = (!renderer.xr.isPresenting && state.scopeView && !lens.enabled) ? 'block' : 'none';
   if (labelWorld && !renderer.xr.isPresenting) {
     const p = labelWorld.clone().project(state.scopeView ? scopeCam : camera);
     labelEl.style.left = ((p.x + 1) / 2 * innerWidth + 12) + 'px'; labelEl.style.top = ((1 - p.y) / 2 * innerHeight - 12) + 'px';
@@ -1681,7 +1748,10 @@ drawHUD();
 loadAll().catch(e => { console.error(e); document.getElementById('loading').textContent = 'Ошибка загрузки модели: ' + e.message; });
 
 // exposed for automated tests
-window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
-  flexTubes: () => flexTubes, liverSoft: () => liverSoft, liverTips, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
+window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall, toggleOptic, lens, scopeCam_: () => scopeCam,
+  flexTubes: () => flexTubes, toggleExam, cvsRequired, liverSoft: () => liverSoft, liverTips, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
   surgery, gbFree, hookTick, dragStart, dragUpdate, dragEnd, updateProgress, resetProcedure, reindex, instruments, raycaster,
-  tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands, shaftBlock, obstacles, settleInstrument, deskInstrument: () => deskInst, deskBlock: () => deskBlock, toWorldPort };
+  tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands, applyRig, resetRig, shaftBlock, obstacles, settleInstrument, deskInstrument: () => deskInst, deskBlock: () => deskBlock, toWorldPort };
+
+// automated self-test: index.html?selftest=normal|exam|v07  (see test/proc_test.js, test/headless_test.py)
+{ const m = /[?&]selftest=(\w+)/.exec(location.search); if (m) import('./test/proc_test.js').then(t => t.run(m[1])); }

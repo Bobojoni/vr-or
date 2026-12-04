@@ -7,7 +7,8 @@ def pick(base):
     for n in (base + ".glb", base + ".meshopt.glb"):
         if (d / n).exists(): return n
     return None
-opt = [pick(b) for b in ("portal_vein", "calot_dissection_layer", "context_organs", "operative_field", "instruments_all")]
+# instruments: v7 (detailed, Blender scripts_v7) when present, else the older set
+opt = [pick(b) for b in ("portal_vein", "calot_dissection_layer", "context_organs", "operative_field")] + [pick("instruments_v7") or pick("instruments_all")]
 js = ["rig.json", "instruments.json", "calot_dissection_manifest.json", "variants/variants.json", "pathology/pathology.json", "warp_v6.json"]
 m = {
     "main": pick("lapchole_rigged") or "lapchole_rigged.meshopt.glb",

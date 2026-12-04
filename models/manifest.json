@@ -5,7 +5,7 @@
     "calot_dissection_layer.glb",
     "context_organs.glb",
     "operative_field.glb",
-    "instruments_all.meshopt.glb"
+    "instruments_v7.glb"
   ],
   "json": [
     "rig.json",
