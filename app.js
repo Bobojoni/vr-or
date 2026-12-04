@@ -160,7 +160,7 @@ const instruments = [];         // instrument roots, userData.tool, userData.mix
 let cuts = [];
 let anatomyBox = new THREE.Box3();
 let mixer = null; const retractActions = {};
-const meta = { manifest: {}, rig: null, instruments: null, calot: null, variants: [], pathology: [] };
+const meta = { manifest: {}, warp: null, rig: null, instruments: null, calot: null, variants: [], pathology: [] };
 const scenario = { variant: -1, pathology: -1, variantGroup: null, pathologyGroup: null };
 const glbCache = new Map();
 const state = {
@@ -186,15 +186,41 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
 async function loadGLB(path) {
-  if (!glbCache.has(path)) glbCache.set(path, loader.loadAsync('models/' + path));
+  if (!glbCache.has(path)) glbCache.set(path, loader.loadAsync('models/' + path).then(g => {
+    // v6: scenario models were authored on the v5 anatomy; bend them onto the BodyParts3D anatomy (same TPS as the core)
+    if (meta.warp && /^(variants|pathology)\//.test(path)) warpScene(g.scene, meta.warp);
+    return g;
+  }));
   return glbCache.get(path);
+}
+function tpsPoint(W, p) {
+  const s = W.src, w = W.w, a = W.affine; let x = a[0][0] + a[1][0] * p.x + a[2][0] * p.y + a[3][0] * p.z;
+  let y = a[0][1] + a[1][1] * p.x + a[2][1] * p.y + a[3][1] * p.z, z = a[0][2] + a[1][2] * p.x + a[2][2] * p.y + a[3][2] * p.z;
+  for (let i = 0; i < s.length; i++) {
+    const r = Math.hypot(p.x - s[i][0], p.y - s[i][1], p.z - s[i][2]);
+    x += w[i][0] * r; y += w[i][1] * r; z += w[i][2] * r;
+  }
+  return p.set(x, y, z);
+}
+function warpScene(root, W) {
+  root.updateMatrixWorld(true);
+  const done = new Set(), v = new THREE.Vector3(), inv = new THREE.Matrix4();
+  root.traverse(o => {
+    if (!o.isMesh || done.has(o.geometry)) return;
+    done.add(o.geometry);
+    const pos = o.geometry.attributes.position; inv.copy(o.matrixWorld).invert();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); tpsPoint(W, v).applyMatrix4(inv); pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    pos.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
+  });
 }
 
 async function loadAll() {
   try { meta.manifest = await getJSON('models/manifest.json'); } catch { meta.manifest = { main: 'lapchole_rigged.meshopt.glb', models: [], json: [], variants: [], pathology: [] }; }
   const M = meta.manifest, has = (j) => (M.json || []).includes(j);
   const tryJ = async (j) => { if (!has(j)) return null; try { return await getJSON('models/' + j); } catch (e) { console.warn(e); return null; } };
-  [meta.rig, meta.instruments, meta.calot] = await Promise.all([tryJ('rig.json'), tryJ('instruments.json'), tryJ('calot_dissection_manifest.json')]);
+  [meta.rig, meta.instruments, meta.calot, meta.warp] = await Promise.all([tryJ('rig.json'), tryJ('instruments.json'), tryJ('calot_dissection_manifest.json'), tryJ('warp_v6.json')]);
   const vj = await tryJ('variants/variants.json');
   const pj = await tryJ('pathology/pathology.json');
   const vfiles = M.variants || [], pfiles = M.pathology || [];
@@ -472,7 +498,7 @@ function setupField(root) {
   });
   FIELD.body = root.getObjectByName('Field_Body');   // a group when the mesh has several materials
   // patient positioning: reverse Trendelenburg + left tilt — bowel, omentum and stomach fall away from the hilum
-  const shift = { GreaterOmentum: [0.01, -0.03, 0.09], Colon_HepaticFlexure_Transverse: [0.015, -0.02, 0.045], Stomach: [0.02, -0.005, 0.015] };
+  const shift = { GreaterOmentum: [0.01, -0.03, 0.09], Colon_HepaticFlexure_Transverse: [0.015, -0.025, 0.05], Stomach: [0.04, -0.025, 0.04], Duodenum: [0.004, -0.012, 0.022] };
   for (const [n, d] of Object.entries(shift)) { const o = anatomy.getObjectByName(n); if (o) o.position.add(new THREE.Vector3(...d)); }
   // the parietal peritoneum of the anterior wall is seen from inside the insufflated cavity
   const aw = anatomy.getObjectByName('AbdominalWall');

@@ -1,9 +1,9 @@
 {
-  "main": "lapchole_rigged.meshopt.glb",
+  "main": "lapchole_rigged.glb",
   "models": [
-    "portal_vein.meshopt.glb",
-    "calot_dissection_layer.meshopt.glb",
-    "context_organs.meshopt.glb",
+    "portal_vein.glb",
+    "calot_dissection_layer.glb",
+    "context_organs.glb",
     "operative_field.glb",
     "instruments_all.meshopt.glb"
   ],
@@ -12,7 +12,8 @@
     "instruments.json",
     "calot_dissection_manifest.json",
     "variants/variants.json",
-    "pathology/pathology.json"
+    "pathology/pathology.json",
+    "warp_v6.json"
   ],
   "variants": [
     "variants/variant_01_low_cystic_insertion.meshopt.glb",
