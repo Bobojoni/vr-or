@@ -7,6 +7,8 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Surgery, initAudio, setBuzz, beep } from './surgery.js';
+import { setupFlex } from './flex.js';
+let flexTubes = [];
 
 // ------------------------------------------------------------------ constants
 const TABLE_TOP = 0.92;
@@ -239,6 +241,8 @@ async function loadAll() {
   anatomy.add(main.scene);
   main.scene.traverse(o => { o.userData.base = true; });
   setupRig(main);
+  // cystic duct and artery become flexible chains driven by the rig (traction stretches them, clips ride on them)
+  try { flexTubes = setupFlex(main.scene, anatomy, ['Duct_Cystic', 'Artery_Cystic']); } catch (e) { console.warn('flex', e); flexTubes = []; }
   for (const name of M.models || []) {
     try {
       const g = await loadGLB(name);
@@ -343,7 +347,11 @@ const surgery = new Surgery({
   anatomy, structures, rig,
   ui: { msg: (t, c) => showMsg(t, c), penalty: (n, t) => penalty(n, t), critical: (t) => critical(t) },
 });
-function reindex() { rebuildIndex(); surgery.buildBed(); }
+function reindex() {
+  rebuildIndex();
+  for (const f of flexTubes) { const s = structures.get(f.name); if (s && s.meshes.includes(f.mesh)) s.flex = f; }
+  surgery.buildBed();
+}
 const cutsDone = () => stepDone.cutDuct && stepDone.cutArt;
 function pathAdhesionsLeft() {
   let n = 0;
@@ -621,6 +629,7 @@ function resetProcedure() {
   const rm = []; anatomy.traverse(o => o.userData.removeMe && rm.push(o)); rm.forEach(o => o.parent.remove(o));
   cuts = [];
   resetRig();
+  for (const f of flexTubes) f.reset();
   surgery.reset();
   dragMode = null;
   for (const k in contactT) delete contactT[k];
@@ -784,6 +793,7 @@ scene.add(monitor);
 
 // ------------------------------------------------------------------ geometry helpers
 function localFrame(s, p) {
+  if (s.flex) return s.flex.frameAt(p);
   const pts = s.local; let R = 0.005, idx = [];
   for (let tries = 0; tries < 3 && idx.length < 8; tries++, R *= 2) {
     idx = [];
@@ -927,6 +937,7 @@ function placeClip(s, center, tangent, n) {
   m.decompose(clip.position, clip.quaternion, clip.scale);
   anatomy.add(clip);
   s.clips.push({ obj: clip, pos: center.clone() });
+  if (s.flex) s.flex.attachClip(s.clips[s.clips.length - 1]);
 }
 function doCut(s, hit) {
   pulse('right', 0.7, 60);
@@ -948,14 +959,17 @@ function doCut(s, hit) {
     return critical(`КРИТИЧЕСКАЯ ОШИБКА: пересечение — ${s.label}!`);
   }
   let before = 0, after = 0;
-  for (const c of s.clips) (c.pos.clone().sub(center).dot(tangent) > 0 ? after++ : before++);
+  // flexible tube: compare positions along the (curved) chain, not along one straight tangent
+  const sCut = s.flex ? s.flex.paramAt(center) : 0;
+  const side = (q) => s.flex ? s.flex.paramAt(q) - sCut : q.clone().sub(center).dot(tangent);
+  for (const c of s.clips) (side(c.pos) > 0 ? after++ : before++);
   makeCut(s, center, tangent);
   if (!CLIPPABLE.test(s.name)) return penalty(20, `Пересечение нецелевой структуры: ${s.label}.`);
   const isDuct = s.name.startsWith('Duct');
   { // leaking stumps: the side facing the gallbladder neck is "distal"
     const neckB = rig.bones.GB_Neck || rig.bones.GB_Hartmann;
     const neck = neckB ? toLocal(neckB.getWorldPosition(new THREE.Vector3())) : null;
-    const gbSign = neck ? Math.sign(neck.clone().sub(center).dot(tangent)) || 1 : 1;
+    const gbSign = neck ? Math.sign(side(neck)) || 1 : 1;
     const distal = gbSign > 0 ? after : before, proximal = gbSign > 0 ? before : after;
     const off = (sg) => center.clone().addScaledVector(tangent, sg * 0.0015);
     const type = isDuct ? 'bile' : 'blood';
@@ -975,6 +989,7 @@ function doCut(s, hit) {
 }
 function makeCut(s, center, tangent) {
   s.cut = true;
+  if (s.flex) { s.flex.cut(center); return; }   // the chain splits into two stumps
   const gap = 0.0012;
   const pA = new THREE.Plane(tangent.clone(), -tangent.dot(center) - gap);
   const pB = new THREE.Plane(tangent.clone().negate(), tangent.dot(center) - gap);
@@ -1506,6 +1521,7 @@ function render() {
   if (frame % 30 === 0 && (surgery.activeSources().length || burningNow)) renderUI();
   updateScope();
   if (scope.userData.shaft) scope.userData.shaft.visible = renderer.xr.isPresenting;
+  { const loose = flexTubes.length ? dissectPct() : 0; for (const f of flexTubes) f.update(dt, loose); }
   updateCutPlanes();
   for (const s of structures.values()) for (const m of s.meshes) if (m.userData.fade > 0) {
     m.userData.fade -= dt * 3; m.material.transparent = true; m.material.opacity = Math.max(0, m.userData.fade);
@@ -1548,6 +1564,6 @@ loadAll().catch(e => { console.error(e); document.getElementById('loading').text
 
 // exposed for automated tests
 window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
-  setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
+  flexTubes: () => flexTubes, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
   surgery, gbFree, hookTick, dragStart, dragUpdate, dragEnd, updateProgress, resetProcedure, reindex, instruments, raycaster,
   tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands };
