@@ -9,6 +9,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Surgery, initAudio, setBuzz, beep } from './surgery.js';
 import { setupFlex, setupFlexStatic } from './flex.js';
 import { LiverSoft } from './liver_soft.js';
+import { PickAccel } from './pick_accel.js';
+const accel = new PickAccel();   // BVH picking (organs, liver / gallbladder proxies)
+let frameDt = 0;                 // real frame time (≤0.1 s): coagulation progress must not depend on the frame rate
 let liverSoft = null;
 const LIVER_SLIP = 0.035;   // lifting the liver edge further than this (m) makes the blunt instrument slip off
 let flexTubes = [], baseFlex = [];   // baseFlex: rigged model; flexTubes = baseFlex + current variant's
@@ -411,7 +414,7 @@ function burnNeed(obj) {
   if (obj.userData.bed) return 0.3;
   if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
   const r = obj.geometry.boundingSphere.radius;
-  return THREE.MathUtils.clamp(r / 0.008, 0.5, 2.5);
+  return THREE.MathUtils.clamp(r / 0.008, 0.5, 2.5) * 0.6;   // ≈0.3–1.5 s of contact
 }
 /** One frame of hook coagulation. hit may be null (VR tip in the air); pLocal = tip / hit point in anatomy space. */
 function hookTick(hit, pLocal, dt, hand) {
@@ -436,7 +439,7 @@ function hookTick(hit, pLocal, dt, hand) {
       if (!stepDone.retract && !u.bed) penalty(3, 'Диссекция без тракции жёлчного пузыря затрудняет экспозицию.');
       if (u.bed && !cutsDone()) showMsg('Обычно ложе отделяют после пересечения протока и артерии.', 'warn');
     }
-    u.burn += dt;
+    u.burn += Math.max(dt, frameDt);
     const t = Math.min(1, u.burn / u.need);
     obj.material.color.copy(u.baseColor).lerp(CHAR, t * 0.75);
     obj.material.transparent = true; obj.material.opacity = 1 - 0.45 * t;
@@ -1244,7 +1247,7 @@ function pickables() {
   for (const [k, s] of structures) {
     if (NON_PICKABLE.test(k)) continue;
     if (state.xray && /^Liver$/.test(k) && state.tool !== 'select') continue;
-    for (const m of s.meshes) if (m.visible && !m.userData.removed && !m.userData.excluded) arr.push(m);
+    for (const m of s.meshes) if (m.visible && !m.userData.removed && !m.userData.excluded) arr.push(accel.forMesh(m));
   }
   return arr;
 }
@@ -1272,6 +1275,12 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   }
   const hit = firstHit(raycaster.ray);
   if (!hit) return;
+  if (deskBlock) {
+    const lbl = structures.get(deskBlock.struct)?.label || deskBlock.struct;
+    return showMsg(lapOn()
+      ? `Кончик инструмента упирается: ${lbl} — орган лежит перед целью. Отведите его (тракция, указка) или подойдите под другим углом.`
+      : `Инструмент упирается: ${lbl}.`, 'warn');
+  }
   const r = beginAction(state.tool, hit, hit.point);
   if (r === 'drag') {
     const n = cam.getWorldDirection(new THREE.Vector3()).negate();
@@ -1322,15 +1331,67 @@ function deskTick(dt) {
   raycaster.setFromCamera(pointer, cam);
   const hit = dragPoint ? null : firstHit(raycaster.ray);
   const tip = dragPoint || hit?.point;
+  deskBlock = null;
   if (tip) {
     const port = toWorldPort(state.tool === 'grasp' ? 'left' : 'right');
-    poseInstrument(deskInst, tip.clone().addScaledVector(raycaster.ray.direction, -0.0015 * anatomy.scale.x), port);
+    const tipW = tip.clone().addScaledVector(raycaster.ray.direction, -0.0015 * anatomy.scale.x);
+    // open abdomen: the hand chooses a free path to the tissue; laparoscopy: the shaft must pass through the trocar
+    const from = lapOn() ? port : approachPort(tipW, port, raycaster.ray.direction, !!dragPoint);
+    poseInstrument(deskInst, tipW, from); deskInst.updateMatrixWorld(true);
+    if (!dragPoint) deskBlock = settleInstrument(deskInst, hit?.object.userData.struct, lapOn() ? port : null);
   }
-  if (mouseHook && hit) hookTick(hit, toLocal(hit.point), dt, null);
+  if (mouseHook && hit && !deskBlock) hookTick(hit, toLocal(hit.point), dt, null);
+}
+
+// ---- instruments do not pass through organs
+const OBSTACLE = /^(Liver|Gallbladder|Stomach|Duodenum|Colon_|GreaterOmentum|Diaphragm|PosteriorPeritoneum)/;
+let deskBlock = null, liverContacts = [];
+const deskApproach = { tip: new THREE.Vector3(1e9, 0, 0), dir: null };
+const _sr = new THREE.Raycaster();
+function obstacles() { return pickables().filter(m => OBSTACLE.test(m.userData.struct || '')); }
+/** the first organ that the straight segment from → tip runs into before the tip (null if the path is free) */
+function shaftBlock(fromW, tipW, list = obstacles()) {
+  const dir = tipW.clone().sub(fromW), len = dir.length(); if (len < 1e-6) return null; dir.divideScalar(len);
+  _sr.ray.set(fromW, dir); _sr.near = 0; _sr.far = Math.max(0, len - 0.002 * Math.max(1, anatomy.scale.x));
+  const h = _sr.intersectObjects(list, false).find(x => !(x.object.material.clippingPlanes || []).some(pl => pl.distanceToPoint(x.point) < 0));
+  return h ? { hit: h, struct: h.object.userData.struct, depth: len - h.distance, dir } : null;
+}
+/** where the liver is soft (free edge) it gives way to a shaft by up to 2 cm */
+function liverYields(b) {
+  if (!liverSoft || b.struct !== 'Liver' || b.depth > 0.02 * anatomy.scale.x) return false;
+  return liverSoft.softAt(rig.liver.worldToLocal(b.hit.point.clone())) > 0.3;
+}
+/** slide the instrument back along its axis so its tip rests on the organ in the way; returns that organ, or null
+ *  when the path is free / the organ is the target itself / the soft liver edge yields (it is pushed instead) */
+// Laparoscopy: the model has no pneumoperitoneum (the liver lies right under the trocars), so only the distal part of
+// the shaft is checked — the tip cannot be pushed through an organ to reach what lies behind it.
+const LAP_TIP_WINDOW = 0.015;
+function settleInstrument(ins, targetStruct, fromW) {
+  const root = ins.localToWorld(new THREE.Vector3()), tip = tipOf(ins);
+  let from = fromW || root;
+  if (fromW) { const w = LAP_TIP_WINDOW * Math.max(1, anatomy.scale.x), L = tip.distanceTo(fromW); if (L > w) from = tip.clone().lerp(fromW, w / L); }
+  const b = shaftBlock(from, tip); if (!b) return null;
+  if (liverYields(b)) { liverContacts.push({ p: rig.liver.worldToLocal(tip.clone()), r: 0.003 }); return null; }
+  const newRoot = root.addScaledVector(b.dir, -(b.depth + 0.001 * Math.max(1, anatomy.scale.x)));
+  ins.position.copy(ins.parent ? ins.parent.worldToLocal(newRoot) : newRoot); ins.updateMatrixWorld(true);
+  return b.struct === targetStruct ? null : b;
+}
+/** open abdomen: shaft direction from the preferred side (trocar / hand) toward the viewer until the path is free */
+function approachPort(tipW, portW, viewDir, keep) {
+  const L = tipW.distanceTo(portW), k = Math.max(1, anatomy.scale.x);
+  if (deskApproach.dir && (keep || deskApproach.tip.distanceTo(tipW) < 0.003 * k)) return tipW.clone().addScaledVector(deskApproach.dir, L);
+  const pref = portW.clone().sub(tipW).normalize(), toCam = viewDir.clone().negate(), list = obstacles();
+  let best = toCam;
+  for (const t of [0, 0.2, 0.4, 0.6, 0.8]) {
+    const d = pref.clone().lerp(toCam, t).normalize();
+    if (!shaftBlock(tipW.clone().addScaledVector(d, L), tipW, list)) { best = d; break; }
+  }
+  deskApproach.tip.copy(tipW); deskApproach.dir = best;
+  return tipW.clone().addScaledVector(best, L);
 }
 /** instrument tips that can press on the liver (VR: both hands; the hand lifting the liver is pinned instead) */
 function liverTips() {
-  const out = [];
+  const out = liverContacts; liverContacts = [];
   if (!renderer.xr.isPresenting || !rig.liver) return out;
   for (const h of Object.values(hands)) {
     if (!h.held || !h.held.visible || h.dragging && dragMode === 'liver' || lapOn() && !h.inside) continue;
@@ -1392,6 +1453,7 @@ function holdIn(h, ins) {
   if (lapOn()) { scene.attach(ins); ins.scale.setScalar(LAP.insScale); return; }   // posed every frame in vrTick
   ins.scale.setScalar(1);
   h.grip.attach(ins); ins.position.set(0, 0, 0.02); ins.quaternion.identity(); ins.rotateX(-0.6);
+  ins.userData.gripPose = { p: ins.position.clone(), q: ins.quaternion.clone() };
 }
 function equipVR() {
   if (!renderer.xr.isPresenting) return;
@@ -1450,6 +1512,10 @@ function vrTick(dt) {
       const fwd = port.clone().sub(handle).normalize();
       h.held.position.copy(handle); h.held.lookAt(handle.clone().sub(fwd)); h.held.updateMatrixWorld(true);
       h.inside = tipOf(h.held).distanceTo(handle) > handle.distanceTo(port);
+      if (h.inside && !h.dragging) h.blocked = settleInstrument(h.held, null, port);     // the tip stops on the organ in the way
+    } else if (h.held.parent === h.grip && h.held.userData.gripPose) {      // open abdomen: hand-held, same rule
+      h.held.position.copy(h.held.userData.gripPose.p); h.held.quaternion.copy(h.held.userData.gripPose.q); h.held.updateMatrixWorld(true);
+      if (!h.dragging) h.blocked = settleInstrument(h.held, null, null);
     }
     if (h.dragging) dragUpdate(tipOf(h.held));
     if (h.burning) { const { hit, tip } = tipHit(h.held); hookTick(hit, toLocal(hit ? hit.point : tip), dt, h.handedness); }
@@ -1551,7 +1617,8 @@ function scopeLighting(on) {
   scopeLight.angle = inside ? 62 * DEG : 50 * DEG;
 }
 function render() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
+  frameDt = Math.min(rawDt, 0.1);
   frame++;
   if (mixer && !rig.drag) mixer.update(dt);
   for (const ins of instruments) ins.userData.mixer?.update(dt);
@@ -1617,4 +1684,4 @@ loadAll().catch(e => { console.error(e); document.getElementById('loading').text
 window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
   flexTubes: () => flexTubes, liverSoft: () => liverSoft, liverTips, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
   surgery, gbFree, hookTick, dragStart, dragUpdate, dragEnd, updateProgress, resetProcedure, reindex, instruments, raycaster,
-  tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands };
+  tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands, shaftBlock, obstacles, settleInstrument, deskInstrument: () => deskInst, deskBlock: () => deskBlock, toWorldPort };

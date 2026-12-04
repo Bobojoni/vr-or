@@ -213,6 +213,12 @@ transformed += softD(softIdx.x, softW.x) + softD(softIdx.y, softW.y) + softD(sof
     }
     this.tex.needsUpdate = true;
   }
+  /** softness (0 stiff … 1 free edge) of the liver around p (mesh-local); 0 outside the soft region */
+  softAt(p) {
+    let b = Infinity, bi = -1;
+    for (let i = 0; i < this.N; i++) { const d = this.t[i].distanceToSquared(p); if (d < b) { b = d; bi = i; } }
+    return bi >= 0 && Math.sqrt(b) < 1.5 * this.h ? this.soft[bi] : 0;
+  }
   /** current soft displacement of the surface at node nearest to p (for diagnostics / tests) */
   maxDisplacement() { let m = 0; for (let i = 0; i < this.N; i++) m = Math.max(m, this.y[i].length()); return m; }
 }
