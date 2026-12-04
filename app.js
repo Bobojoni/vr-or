@@ -8,6 +8,9 @@ import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFa
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Surgery, initAudio, setBuzz, beep } from './surgery.js';
 import { setupFlex, setupFlexStatic } from './flex.js';
+import { LiverSoft } from './liver_soft.js';
+let liverSoft = null;
+const LIVER_SLIP = 0.035;   // lifting the liver edge further than this (m) makes the blunt instrument slip off
 let flexTubes = [], baseFlex = [];   // baseFlex: rigged model; flexTubes = baseFlex + current variant's
 const FLEX_NAMES = ['Duct_Cystic', 'Artery_Cystic', 'Artery_Cystic_Deep', 'Artery_Cystic_Superficial'];
 const FLEX_VARIANT = /^(Duct_Cystic|Artery_Cystic(_Deep|_Superficial|_Second)?)$/;
@@ -243,6 +246,15 @@ async function loadAll() {
   anatomy.add(main.scene);
   main.scene.traverse(o => { o.userData.base = true; });
   setupRig(main);
+  if (rig.liver) try {
+    // soft caudal liver (right lobe, segment IV and the free edge); anatomy-local: cranial = −Z, anterior = +Y
+    liverSoft = new LiverSoft(rig.liver, {
+      morph: rig.morph, nodes: 128,
+      region: (x, y, z) => z > 0 && x < 0.08,
+      influence: (x, y, z) => THREE.MathUtils.smoothstep(z, -0.025, 0) * (1 - THREE.MathUtils.smoothstep(x, 0.08, 0.11)),
+      softness: (r, m) => Math.max(Math.min(1, m.length() / 0.02), THREE.MathUtils.smoothstep(r.z, 0.03, 0.09)),
+    });
+  } catch (e) { console.warn('liver soft', e); liverSoft = null; }
   // cystic duct and artery become flexible chains driven by the rig (traction stretches them, clips ride on them)
   try { baseFlex = flexTubes = setupFlex(main.scene, anatomy, FLEX_NAMES); } catch (e) { console.warn('flex', e); baseFlex = flexTubes = []; }
   for (const name of M.models || []) {
@@ -366,16 +378,25 @@ const toLocal = (w) => anatomy.worldToLocal(w.clone());
 // unified drag (traction or extraction) for mouse and controllers
 let dragMode = null;   // 'retract' | 'extract'
 function dragStart(hit, originWorld) {
+  if (/^Liver$/.test(hit.object.userData.struct || '')) {
+    if (liverSoft?.grab(rig.liver.worldToLocal(hit.point.clone()))) dragMode = 'liver';
+    return;
+  }
   if (gbFree()) { dragMode = 'extract'; surgery.startExtract(toLocal(originWorld)); }
   else { dragMode = 'retract'; startRetract(hit, originWorld); }
 }
 function dragUpdate(world) {
   if (dragMode === 'extract') surgery.updateExtract(toLocal(world));
   else if (dragMode === 'retract') updateRetract(world);
+  else if (dragMode === 'liver') {
+    const stretch = liverSoft.drag(rig.liver.worldToLocal(world.clone()));
+    if (stretch > LIVER_SLIP) { liverSoft.release(); dragMode = null; showMsg('Инструмент соскользнул с края печени: слишком сильная тракция.', 'warn'); }
+  }
 }
 function dragEnd() {
   if (dragMode === 'extract') { surgery.endExtract(); updateProgress(); }
   else if (dragMode === 'retract') endRetract();
+  else if (dragMode === 'liver') liverSoft.release();
   dragMode = null;
 }
 
@@ -642,6 +663,7 @@ function resetProcedure() {
   cuts = [];
   resetRig();
   for (const f of flexTubes) f.reset();
+  liverSoft?.reset();
   surgery.reset();
   dragMode = null;
   for (const k in contactT) delete contactT[k];
@@ -874,6 +896,10 @@ function doNeedle(s, hit) {
 }
 function doSelect(s, hit) {
   showLabel(s.label, hit.point);
+  if (/^Liver$/.test(s.name) && liverSoft) {
+    if (!state.liverHint) { state.liverHint = true; showMsg('Тупым инструментом можно приподнять или отодвинуть край печени — тяните, не отпуская.'); }
+    return 'drag';
+  }
   if (/^(Duct_Cystic|Artery_Cystic)$/.test(s.name)) {
     const cv = cvsCriteria();
     if ((cv[0] && cv[1]) || !hasCalotLayer()) {
@@ -1302,6 +1328,16 @@ function deskTick(dt) {
   }
   if (mouseHook && hit) hookTick(hit, toLocal(hit.point), dt, null);
 }
+/** instrument tips that can press on the liver (VR: both hands; the hand lifting the liver is pinned instead) */
+function liverTips() {
+  const out = [];
+  if (!renderer.xr.isPresenting || !rig.liver) return out;
+  for (const h of Object.values(hands)) {
+    if (!h.held || !h.held.visible || h.dragging && dragMode === 'liver' || lapOn() && !h.inside) continue;
+    out.push({ p: rig.liver.worldToLocal(tipOf(h.held)), r: 0.003 });
+  }
+  return out;
+}
 function toWorldPort(side) { return anatomy.localToWorld((lapOn() ? LAP.entry[side] : DESK_PORTS[side]).clone()); }
 const keys = new Set();
 addEventListener('keydown', (e) => {
@@ -1536,6 +1572,7 @@ function render() {
   updateScope();
   if (scope.userData.shaft) scope.userData.shaft.visible = renderer.xr.isPresenting;
   { const loose = flexTubes.length ? dissectPct() : 0; for (const f of flexTubes) f.update(dt, loose); }
+  if (liverSoft) liverSoft.update(dt, liverTips());
   updateCutPlanes();
   for (const s of structures.values()) for (const m of s.meshes) if (m.userData.fade > 0) {
     m.userData.fade -= dt * 3; m.material.transparent = true; m.material.opacity = Math.max(0, m.userData.fade);
@@ -1578,6 +1615,6 @@ loadAll().catch(e => { console.error(e); document.getElementById('loading').text
 
 // exposed for automated tests
 window.__trainer = { toggleLap, LAP, lapOn, hands, THREE, resetScope, scopePose, state, structures, stepDone, scenario, meta, rig, act, setTool, toggleXray, toggleScale, toggleScopeView, toggleWall,
-  flexTubes: () => flexTubes, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
+  flexTubes: () => flexTubes, liverSoft: () => liverSoft, liverTips, setScenario, cycleScenario, startRetract, updateRetract, endRetract, anatomy, camera, firstHit, scopeCam, cvsCriteria, phaseStats, pickables,
   surgery, gbFree, hookTick, dragStart, dragUpdate, dragEnd, updateProgress, resetProcedure, reindex, instruments, raycaster,
   tipHit, tipOf, holdIn, poseInstrument, onTrigger, vrTick, hands };
