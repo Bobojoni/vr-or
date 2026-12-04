@@ -7,9 +7,12 @@ import * as THREE from 'three';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class FlexTube {
-  /** skinned: the SkinnedMesh from the rigged model; root: the object (anatomy) whose local space is used. */
+  /** skinned: the SkinnedMesh from the rigged model — or a static Mesh (anatomy variant), which then follows
+   *  the rig through bindDriver() (the same-named tube of the rigged model);
+   *  root: the object (anatomy) whose local space is used. */
   constructor(skinned, root, { particles = 18, gravity = 3.5 } = {}) {
     this.name = skinned.name; this.skinned = skinned; this.root = root;
+    this.static = !skinned.isSkinnedMesh; this.tracked = [];
     root.updateMatrixWorld(true);
     this.toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(skinned.matrixWorld);
     const pos = skinned.geometry.attributes.position, n = pos.count;
@@ -18,7 +21,7 @@ export class FlexTube {
     this.N = particles; this.gravityMag = gravity;
     this.buildCentreline();
     this.bindVertices();
-    this.pickTargets();
+    if (!this.static) this.pickTargets();
     // render mesh: plain geometry in root space, same material and name (scenario/pick logic keys on the name)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.rest.slice(), 3));
@@ -34,7 +37,7 @@ export class FlexTube {
   }
   skin(i, out) {
     out.fromBufferAttribute(this.skinned.geometry.attributes.position, i);
-    this.skinned.applyBoneTransform(i, out);
+    if (!this.static) this.skinned.applyBoneTransform(i, out);
     return out.applyMatrix4(this.toRoot);
   }
   // ---- centreline: PCA axis, then two rounds of "project on polyline, bin by arclength, take centroids"
@@ -144,7 +147,41 @@ export class FlexTube {
       this.tIdx.push(idx); this.tOff.push(P.clone().sub(m));
     }
   }
+  // ---- static (variant) tubes: driven by the same-named tube of the rigged model. Particle at length fraction u
+  // takes the base tube's skinned displacement at the same fraction; the ends are matched by which one lies on
+  // the gallbladder, so the origin (hepatic artery, CBD) stays put and the gallbladder end follows traction.
+  bindDriver(driver, gbDist) {
+    this.driver = driver;
+    const gbEnd = (P0, N) => gbDist(P0[0]) <= gbDist(P0[N - 1]) ? 0 : 1;
+    this.flip = gbEnd(this.P0, this.N) !== gbEnd(driver.P0, driver.N);
+  }
   targets() {
+    if (this.static) {
+      const d = this.driver, M = d.N - 1;
+      d.targets();                                   // the base tube is hidden in variants: refresh its targets here
+      for (let p = 0; p < this.N; p++) {
+        let u = p / (this.N - 1); if (this.flip) u = 1 - u;
+        const q = u * M, j = Math.min(M - 1, Math.floor(q)), f = q - j;
+        _v.subVectors(d.tg[j], d.P0[j]); _w.subVectors(d.tg[j + 1], d.P0[j + 1]);
+        this.tg[p].copy(this.P0[p]).add(_v.lerp(_w, f));
+      }
+      return;
+    }
+    this.skinTargets(); if (this.anchorW) for (let p = 0; p < this.N; p++) if (this.anchorW[p]) this.tg[p].lerp(this.P0[p], this.anchorW[p]);
+  }
+  /** an end touching a rigid structure at rest (origin on the hepatic artery, junction with the CBD) stays there;
+   *  the hold fades out over the first ~30 % of the tube */
+  anchorEnds(pts, tol = 0.0015) {
+    const near = (P) => { let b = Infinity; for (let k = 0; k < pts.length; k += 3) b = Math.min(b, (pts[k] - P.x) ** 2 + (pts[k + 1] - P.y) ** 2 + (pts[k + 2] - P.z) ** 2); return Math.sqrt(b); };
+    const a = [near(this.P0[0]) < tol, near(this.P0[this.N - 1]) < tol];
+    this.anchorW = a[0] || a[1] ? new Float32Array(this.N) : null;
+    if (this.anchorW) for (let p = 0; p < this.N; p++) {
+      const u = p / (this.N - 1);
+      this.anchorW[p] = Math.max(a[0] ? 1 - THREE.MathUtils.smoothstep(u, 0, 0.3) : 0, a[1] ? 1 - THREE.MathUtils.smoothstep(1 - u, 0, 0.3) : 0);
+    }
+    this.anchored = a; return a;
+  }
+  skinTargets() {
     const sk = this.skinned; let top = sk.skeleton.bones[0]; while (top.parent && top.parent.isBone) top = top.parent;
     (top.parent || top).updateMatrixWorld(true);
     // the detached skinned mesh keeps its old matrixWorld / bindMatrixInverse (they cancel out), so skinning gives
@@ -158,8 +195,10 @@ export class FlexTube {
     }
   }
   // ---- simulation
+  /** keep an object with a .pos (bleeding / bile source, root space) glued to the chain */
+  track(e) { if (e?.pos) { e.s = this.paramAt(e.pos); this.tracked.push(e); } return e; }
   reset() {
-    this.cutAt = -1; this.clips = [];
+    this.cutAt = -1; this.clips = []; this.tracked = [];
     this.targets();
     for (let i = 0; i < this.N; i++) { this.x[i].copy(this.tg[i]); this.xp[i].copy(this.tg[i]); }
     this.deform();
@@ -262,6 +301,7 @@ export class FlexTube {
     pos.needsUpdate = true;
     // bounding box too: Mesh.raycast rejects rays against a stale box once the tube has moved
     this.mesh.geometry.computeVertexNormals(); this.mesh.geometry.computeBoundingBox(); this.mesh.geometry.computeBoundingSphere();
+    for (const e of this.tracked) e.pos.copy(this.sample(e.s, F, C, T, Nv));
     for (const c of this.clips) {
       this.sample(c.s, F, C, T, Nv); B.crossVectors(T, Nv);
       c.entry.pos.copy(C);
@@ -299,16 +339,65 @@ export class FlexTube {
   cut(p) { this.cutAt = THREE.MathUtils.clamp(Math.floor(this.paramAt(p)), 1, this.N - 3); }
 }
 
+/** Put the flex mesh (vertices in root space) where `old` was, compensating the parent's transform. */
+function swapIn(old, f, root) {
+  const parent = old.parent; parent.remove(old);
+  parent.add(f.mesh);
+  root.updateWorldMatrix(true, false); parent.updateWorldMatrix(true, false);
+  new THREE.Matrix4().copy(parent.matrixWorld).invert().multiply(root.matrixWorld)
+    .decompose(f.mesh.position, f.mesh.quaternion, f.mesh.scale);
+}
+
 /** Replace the named skinned tubes of the rigged model by flexible ones. Returns the FlexTube list. */
 export function setupFlex(scene, root, names) {
   const out = [];
   for (const name of names) {
-    const sk = scene.getObjectByName(name);
-    const mesh = sk?.isSkinnedMesh ? sk : sk?.children?.find?.(c => c.isSkinnedMesh);
-    if (!mesh) continue;
+    const node = scene.getObjectByName(name); if (!node) continue;
+    const skins = node.isSkinnedMesh ? [node] : node.children.filter(c => c.isSkinnedMesh);
+    if (skins.length !== 1) { if (skins.length) console.warn('flex: ' + name + ' has ' + skins.length + ' skinned primitives, left rigid'); continue; }
+    const mesh = skins[0];
     const f = new FlexTube(mesh, root);
-    mesh.name = name + '__skin'; mesh.parent.remove(mesh);   // kept only as the source of the skinned targets
-    scene.add(f.mesh); f.reset(); out.push(f);
+    f.mesh.name = name; f.node = node;
+    swapIn(mesh, f, root);
+    mesh.name = name + '__skin';                 // kept only as the source of the skinned targets
+    if (node !== mesh && !node.children.length) node.name = name + '__empty';
+    out.push(f);
+  }
+  // rigid neighbours (non-skinned ducts / arteries) anchor the tube ends that touch them
+  root.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3(), pts = [];
+  scene.traverse(o => {
+    const rigid = /^(Duct_|Artery_)/.test(o.name) || /^(Duct_|Artery_)/.test(o.parent?.name || '');
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.flex || !rigid) return;
+    const pa = o.geometry.attributes.position, M = new THREE.Matrix4().copy(inv).multiply(o.matrixWorld);
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(M); pts.push(v.x, v.y, v.z); }
+  });
+  for (const f of out) { f.anchorEnds(pts); f.reset(); }
+  return out;
+}
+
+/** Anatomy variants: their (static) tubes matching `re` become flexible, each driven by the base flex tube
+ *  `driverFor(name)`; `gb` is the rigged gallbladder (decides which tube end is the gallbladder end). */
+export function setupFlexStatic(group, root, driverFor, gb) {
+  const out = [], list = [];
+  group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.flex && driverFor(o.name)) list.push(o); });
+  if (!list.length) return out;
+  // gallbladder surface at rest, in root space (sub-sampled)
+  root.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), v = new THREE.Vector3(), G = [];
+  if (gb) {
+    let top = gb.skeleton.bones[0]; while (top.parent && top.parent.isBone) top = top.parent; (top.parent || top).updateMatrixWorld(true);
+    const pa = gb.geometry.attributes.position;
+    for (let i = 0; i < pa.count; i += 3) { v.fromBufferAttribute(pa, i); gb.applyBoneTransform(i, v); v.applyMatrix4(gb.matrixWorld).applyMatrix4(inv); G.push(v.x, v.y, v.z); }
+  }
+  const gbDist = (P) => { let b = Infinity; for (let k = 0; k < G.length; k += 3) b = Math.min(b, (G[k] - P.x) ** 2 + (G[k + 1] - P.y) ** 2 + (G[k + 2] - P.z) ** 2); return b; };
+  for (const m of list) {
+    try {
+      const f = new FlexTube(m, root);
+      f.bindDriver(driverFor(m.name), gbDist);
+      Object.assign(f.mesh.userData, m.userData, { flex: f });
+      swapIn(m, f, root); f.reset(); out.push(f);
+    } catch (e) { console.warn('flex (variant) ' + m.name + ':', e.message); }
   }
   return out;
 }

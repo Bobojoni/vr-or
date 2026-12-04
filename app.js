@@ -7,8 +7,10 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Surgery, initAudio, setBuzz, beep } from './surgery.js';
-import { setupFlex } from './flex.js';
-let flexTubes = [];
+import { setupFlex, setupFlexStatic } from './flex.js';
+let flexTubes = [], baseFlex = [];   // baseFlex: rigged model; flexTubes = baseFlex + current variant's
+const FLEX_NAMES = ['Duct_Cystic', 'Artery_Cystic', 'Artery_Cystic_Deep', 'Artery_Cystic_Superficial'];
+const FLEX_VARIANT = /^(Duct_Cystic|Artery_Cystic(_Deep|_Superficial|_Second)?)$/;
 
 // ------------------------------------------------------------------ constants
 const TABLE_TOP = 0.92;
@@ -242,7 +244,7 @@ async function loadAll() {
   main.scene.traverse(o => { o.userData.base = true; });
   setupRig(main);
   // cystic duct and artery become flexible chains driven by the rig (traction stretches them, clips ride on them)
-  try { flexTubes = setupFlex(main.scene, anatomy, ['Duct_Cystic', 'Artery_Cystic']); } catch (e) { console.warn('flex', e); flexTubes = []; }
+  try { baseFlex = flexTubes = setupFlex(main.scene, anatomy, FLEX_NAMES); } catch (e) { console.warn('flex', e); baseFlex = flexTubes = []; }
   for (const name of M.models || []) {
     try {
       const g = await loadGLB(name);
@@ -446,7 +448,7 @@ function hookTick(hit, pLocal, dt, hand) {
   if (/^Gallbladder|^GB_/.test(key)) { if (fire(0.8)) { surgery.addSource({ type: 'bile', rate: 0.7, pos: pLocal, struct: 'Gallbladder', ttl: 6 }); penalty(5, 'Перфорация стенки жёлчного пузыря — желчеистечение.'); } return; }
   if (/^(Duct_Cystic|Artery_Cystic)/.test(key)) {
     if (fire(0.5)) {
-      if (/^Artery/.test(key)) surgery.addSource({ type: 'blood', rate: 0.8, pos: pLocal, hook: 1.0, struct: key });
+      if (/^Artery/.test(key)) srcOn(s, { type: 'blood', rate: 0.8, pos: pLocal, hook: 1.0, struct: key });
       penalty(8, 'Коагуляция крючком по трубчатой структуре недопустима — используйте клипсы.');
     }
   }
@@ -578,6 +580,7 @@ async function setScenario(kind, idx) {
     scenario.variant = idx;
     if (scenario.variantGroup) { anatomy.remove(scenario.variantGroup); scenario.variantGroup = null; }
     if (idx >= 0) { const g = await loadGLB(v.path); scenario.variantGroup = g.scene.clone(true); scenario.variantGroup.userData.variant = true; anatomy.add(scenario.variantGroup); }
+    flexTubes = baseFlex;
   } else {
     const p = meta.pathology[idx];
     if (idx >= 0 && !p?.path) return showMsg('Файл патологии ещё не готов.', 'warn');
@@ -587,6 +590,15 @@ async function setScenario(kind, idx) {
   }
   applyExclusions();
   resetProcedure();
+  if (kind === 'variant' && scenario.variantGroup && baseFlex.length) {
+    // the variant's cystic duct / arteries become flexible too, each driven by the same-named base tube
+    // (the rig is back at rest here, so the rest shapes match)
+    const byName = (n) => baseFlex.find(f => f.name === n) || null;
+    const driverFor = (n) => FLEX_VARIANT.test(n) ? (byName(n) || byName(/^Duct/.test(n) ? 'Duct_Cystic' : 'Artery_Cystic')) : null;
+    let gb = null; anatomy.traverse(o => { if (!gb && o.isSkinnedMesh && GB_NODE.test(o.name)) gb = o; });
+    try { flexTubes = baseFlex.concat(setupFlexStatic(scenario.variantGroup, anatomy, driverFor, gb)); } catch (e) { console.warn('flex variant', e); }
+    applyExclusions();
+  }
   reindex();
   buildStructList();
   renderScenarioInfo();
@@ -610,7 +622,7 @@ function renderScenarioInfo() {
   if (v) h += `<div class="box"><b>${v.name_ru}.</b> ${v.description_ru || ''}</div>` +
     (v.danger_ru ? `<div class="box danger"><b>Опасность:</b> ${v.danger_ru}</div>` : '') +
     (v.safe_action_ru ? `<div class="box safe"><b>Безопасная тактика:</b> ${v.safe_action_ru}</div>` : '') +
-    `<div class="box">Протоки и артерии варианта статичны: при тракции пузыря они не деформируются.</div>`;
+    `<div class="box">Пузырный проток и пузырные артерии варианта гибкие и следуют за тракцией; остальные протоки и артерии статичны.</div>`;
   const p = meta.pathology[scenario.pathology];
   if (p) h += `<div class="box"><b>${p.name_ru}.</b> ${p.description_ru || ''}</div>` +
     (p.teaching_point_ru ? `<div class="box safe"><b>Учебный момент:</b> ${p.teaching_point_ru}</div>` : '') +
@@ -954,8 +966,8 @@ function doCut(s, hit) {
   const { center, tangent } = localFrame(s, p);
   if (s.critical) {
     makeCut(s, center, tangent);
-    if (/^(Artery|Vein)/.test(s.name)) surgery.addSource({ type: 'blood', rate: /^Vein/.test(s.name) ? 10 : 7, pos: center, struct: s.name });
-    else surgery.addSource({ type: 'bile', rate: 2, pos: center, struct: s.name });
+    if (/^(Artery|Vein)/.test(s.name)) srcOn(s, { type: 'blood', rate: /^Vein/.test(s.name) ? 10 : 7, pos: center, struct: s.name });
+    else srcOn(s, { type: 'bile', rate: 2, pos: center, struct: s.name });
     return critical(`КРИТИЧЕСКАЯ ОШИБКА: пересечение — ${s.label}!`);
   }
   let before = 0, after = 0;
@@ -974,8 +986,8 @@ function doCut(s, hit) {
     const off = (sg) => center.clone().addScaledVector(tangent, sg * 0.0015);
     const type = isDuct ? 'bile' : 'blood';
     surgery.spray(type, center, 10, 0.05, 1);
-    if (proximal === 0) surgery.addSource({ type, rate: isDuct ? 1.2 : 2.5, pos: off(-gbSign), struct: s.name, hook: isDuct ? 0 : 1.5 });
-    if (distal === 0) { const e = surgery.addSource({ type, rate: isDuct ? 0.6 : 0.5, pos: off(gbSign), struct: s.name, hook: isDuct ? 0 : 0.6 }); e.gbSide = true; }
+    if (proximal === 0) srcOn(s, { type, rate: isDuct ? 1.2 : 2.5, pos: off(-gbSign), struct: s.name, hook: isDuct ? 0 : 1.5 });
+    if (distal === 0) { const e = srcOn(s, { type, rate: isDuct ? 0.6 : 0.5, pos: off(gbSign), struct: s.name, hook: isDuct ? 0 : 0.6 }); e.gbSide = true; }
     if (proximal === 0 || distal === 0) showMsg(isDuct ? 'Подтекание желчи из культи — наложите клипсу.' : 'Кровотечение из культи артерии — клипса или коагуляция.', 'warn');
   }
   if (before === 0 || after === 0) penalty(25, isDuct ? 'Пересечение протока не между клипсами — желчеистечение!' : 'Пересечение артерии не между клипсами — кровотечение!');
@@ -987,6 +999,8 @@ function doCut(s, hit) {
   updateProgress();
   if (cutsDone()) showMsg('Проток и артерия пересечены. Теперь отделите пузырь от ложа печени крючком.', 'good');
 }
+/** bleeding / bile source that follows a flexible structure (stump recoil, traction, extraction) */
+function srcOn(s, o) { const e = surgery.addSource(o); if (s?.flex) s.flex.track(e); return e; }
 function makeCut(s, center, tangent) {
   s.cut = true;
   if (s.flex) { s.flex.cut(center); return; }   // the chain splits into two stumps
